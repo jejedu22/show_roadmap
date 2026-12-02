@@ -330,3 +330,12 @@ dialog.modal::backdrop { background: color-mix(in srgb, var(--ink) 55%, transpar
 .legal-table th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
 .legal-foot { text-align: center; padding: 0 16px 24px; }
 @media (max-width: 700px) { .legal-table, .legal-table tbody, .legal-table tr, .legal-table td { display: block; } .legal-table thead { display: none; } .legal-table tr { padding: 8px 0; border-top: 1px solid var(--line); } .legal-table td { border: 0; padding: 2px 0; } }
+
+/* Blocs mis en forme de la feuille de route (mêmes classes que le PDF, voir RichText côté serveur) */
+.rich p { margin: 0 0 6px; } .rich p:last-child, .rich ul:last-child, .rich ol:last-child { margin-bottom: 0; }
+.rich ul, .rich ol { margin: 0 0 6px; padding-left: 22px; }
+.rich .c-ink { color: #1b1b3a; } .rich .c-red { color: #c8102e; } .rich .c-orange { color: #c25400; } .rich .c-green { color: #00796b; }
+.rich .c-blue { color: #1f5fbf; } .rich .c-violet { color: #6a1b9a; } .rich .c-grey { color: #6b6b80; }
+.rich .hl-yellow { background: #ffe98a; } .rich .hl-green { background: #c8f2dc; } .rich .hl-pink { background: #ffd3e0; } .rich .hl-blue { background: #d4e6ff; }
+.rich .f-serif { font-family: Georgia, 'DejaVu Serif', serif; } .rich .f-mono { font-family: 'DejaVu Sans Mono', Menlo, monospace; }
+.rich .s-small { font-size: .85em; } .rich .s-large { font-size: 1.25em; }

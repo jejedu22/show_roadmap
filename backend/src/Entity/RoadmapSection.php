@@ -18,8 +18,13 @@ class RoadmapSection
     #[ORM\Column(length: 255)]
     public string $title = '';
 
+    /** Texte brut (sans mise en forme) : celui des imports, et la version texte d'un bloc mis en forme */
     #[ORM\Column(type: Types::TEXT)]
     public string $body = '';
+
+    /** Contenu mis en forme (HTML filtré par RichText) ; null : bloc en texte brut (body) */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    public ?string $html = null;
 
     #[ORM\Column]
     public int $position = 0;

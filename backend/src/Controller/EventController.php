@@ -25,6 +25,7 @@ use App\Service\Invitations;
 use App\Service\Lists;
 use App\Service\PdfRenderer;
 use App\Service\Planning;
+use App\Service\RichText;
 use App\Service\XlsxExporter;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -187,6 +188,19 @@ class EventController extends ApiController
         $this->pairRooms($ev, $rows);
 
         return $this->savedEvent($ev);
+    }
+
+    /** Bloc d'infos pratiques : contenu mis en forme (« html », filtré), ou texte brut (« body »). */
+    private function fillSection(RoadmapSection $s, array $d): void
+    {
+        $s->title = Input::str($d, 'title') ?: throw new BadRequestHttpException('Titre obligatoire');
+        $s->position = Input::int($d, 'position');
+        if (array_key_exists('html', $d) && null !== $d['html']) {
+            $html = RichText::sanitize(is_string($d['html']) ? $d['html'] : '');
+            [$s->html, $s->body] = ['' === $html ? null : $html, RichText::toText($html)];
+        } else {
+            [$s->html, $s->body] = [null, Input::text($d, 'body')];
+        }
     }
 
     /** Hébergement du carnet pour une date : celui de la date qui porte le même nom, sinon une copie ajoutée à la date. */
@@ -781,8 +795,7 @@ class EventController extends ApiController
             $item instanceof ExtraCost => [$item->label, $item->amount, $item->kind] =
                 [Input::str($d, 'label') ?: throw new BadRequestHttpException('Libellé obligatoire'), Input::decimal($d, 'amount'),
                     'team_transport' === ($d['kind'] ?? null) ? 'team_transport' : 'other'],
-            $item instanceof RoadmapSection => [$item->title, $item->body, $item->position] =
-                [Input::str($d, 'title') ?: throw new BadRequestHttpException('Titre obligatoire'), Input::text($d, 'body'), Input::int($d, 'position')],
+            $item instanceof RoadmapSection => $this->fillSection($item, $d),
             $item instanceof Invitation => $this->fillInvitation($item, $d),
             $item instanceof ScheduleItem => [$item->day, $item->time, $item->label, $item->detail] =
                 [Input::date($d, 'day') ?? $item->day, Input::str($d, 'time', 20),
