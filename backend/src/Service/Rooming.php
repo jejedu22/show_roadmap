@@ -7,7 +7,8 @@ use App\Entity\Participation;
 
 /**
  * Chambres d'une date : une par personne, sauf les chambres partagées (double, twin : deux occupants ; appartement : plusieurs).
- * Sert à la rooming-list (PDF, Excel) et au devis, où la nuitée est comptée par chambre.
+ * Sert à la rooming-list (PDF, Excel) et au devis, où la nuitée est comptée par chambre. Les personnes autonomes (hébergement
+ * par leurs propres moyens) n'ont pas de chambre : voir selfLodged().
  */
 class Rooming
 {
@@ -20,7 +21,7 @@ class Rooming
         $dates = array_map(fn ($d) => $d->format('Y-m-d'), $ev->spanDates());
         $done = $rooms = [];
         foreach ($ev->participations as $p) {
-            if (isset($done[spl_object_id($p)])) {
+            if (isset($done[spl_object_id($p)]) || $p->selfLodged) {
                 continue;
             }
             $occupants = self::occupants($p);
@@ -63,7 +64,13 @@ class Rooming
             return [$p];
         }
 
-        return array_values(array_filter($p->event->participations->toArray(), fn ($o) => $o->roomGroup === $p->roomGroup)) ?: [$p];
+        return array_values(array_filter($p->event->participations->toArray(), fn ($o) => $o->roomGroup === $p->roomGroup && !$o->selfLodged)) ?: [$p];
+    }
+
+    /** @return list<Participation> personnes autonomes pour l'hébergement, dans l'ordre de l'équipe */
+    public static function selfLodged(Event $ev): array
+    {
+        return array_values(array_filter($ev->participations->toArray(), fn ($p) => $p->selfLodged));
     }
 
     private static function nightsOf(Participation $p, array $dates): array

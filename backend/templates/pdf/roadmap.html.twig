@@ -26,6 +26,7 @@
   {% endif %}
   {% include 'pdf/_trips.html.twig' with { days: outbound, back: false, heading: '<div class="sec"><span class="dot mint"></span>Voyages aller</div>' } %}
 
+  {% set autonomous = ev.participations|filter(p => p.selfLodged) %}
   {% set lodgingTitle = '<div class="sec"><span class="dot violet"></span>Hébergement</div>' %}
   {% for l in ev.lodgings %}
     {% if loop.first %}<div class="keep">{{ lodgingTitle|raw }}{% endif %}
@@ -40,8 +41,15 @@
     </div>
     {% if loop.first %}</div>{% endif %}
   {% else %}
-    <div class="keep">{{ lodgingTitle|raw }}<p class="muted">Aucun hébergement renseigné.</p></div>
+    {% if not autonomous|length %}<div class="keep">{{ lodgingTitle|raw }}<p class="muted">Aucun hébergement renseigné.</p></div>{% endif %}
   {% endfor %}
+  {% if autonomous|length %}
+    <div class="keep">{% if not ev.lodgings|length %}{{ lodgingTitle|raw }}{% endif %}
+      <div class="card autonomous"><h3>Autonomes</h3>
+        <div>{% for p in autonomous %}{{ p.person.firstName ?: p.person.lastName }}{% if p.lodgingNote %} ({{ p.lodgingNote }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</div>
+        <div class="muted">Hébergement par leurs propres moyens.</div></div>
+    </div>
+  {% endif %}
 
   {% if schedule|length %}
     {# Une journée du planning reste d'un seul tenant, avec le titre de section pour la première #}

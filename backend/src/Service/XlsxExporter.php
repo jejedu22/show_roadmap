@@ -69,7 +69,9 @@ class XlsxExporter
         }
         $rooming = $this->table($book, $ev, 'Rooming', [['Occupant(s)', 'text', 30], ['Fonction', 'text', 22], ['Chambre', 'text', 18], ['Hébergement', 'text', 24],
             ...array_map(fn ($d) => [ExcelDate::PHPToExcel($d), 'int', 11, '[$-40C]ddd dd/mm'], $dates), ['Nuits', 'int'], ['À vérifier', 'text', 30]], $rows,
-            ['total' => 'Chambres', 'tab' => $this->rgb('mint')]);
+            ['total' => 'Chambres', 'tab' => $this->rgb('mint'), 'note' => ($self = Rooming::selfLodged($ev))
+                ? 'Autonomes (hébergement non pris en charge, sans chambre) : '.implode(', ', array_map(fn ($p) => $p->person->fullName().($p->lodgingNote ? ' ('.$p->lodgingNote.')' : ''), $self))
+                : null]);
 
         $perDiem = $this->perDiemSheet($book, $ev);
         $travel = $this->travelSheet($book, $ev);
@@ -378,7 +380,9 @@ class XlsxExporter
             ['night', 'Nuitées', (float) $ev->nightRate]] as $i => [$field, $label, $rate]) {
             $rows = [];
             foreach ($ev->participations as $p) {
-                $rows[] = [$p->person->fullName(), ...array_map(fn ($d) => $p->day($d)?->$field ?? 0, $dates), $count, $rate, $amount];
+                // Autonome : nuitées non prises en charge (0), comme dans le devis
+                $self = 'night' === $field && $p->selfLodged;
+                $rows[] = [$p->person->fullName().($self ? ' (autonome)' : ''), ...array_map(fn ($d) => $self ? 0 : ($p->day($d)?->$field ?? 0), $dates), $count, $rate, $amount];
             }
             $b = $this->block($ws, $r, [['Nom', 'text', 22], ...array_map(fn ($d) => [ExcelDate::PHPToExcel($d), 'int', 10, '[$-40C]ddd dd/mm'], $dates),
                 ['Total', 'int'], ['Tarif', 'rate', 12], ['Montant', 'money', 14]], $rows,

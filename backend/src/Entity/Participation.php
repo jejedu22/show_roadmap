@@ -48,6 +48,14 @@ class Participation
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     public ?Lodging $lodging = null;
 
+    /** Se loge par ses propres moyens : ni chambre dans la rooming-list, ni nuitées comptées au devis */
+    #[ORM\Column(options: ['default' => false])]
+    public bool $selfLodged = false;
+
+    /** Précision de l'hébergement autonome (« chez sa famille », « camping-car ») */
+    #[ORM\Column(length: 120, options: ['default' => ''])]
+    public string $lodgingNote = '';
+
     #[ORM\Column(length: 255)]
     public string $note = '';
 

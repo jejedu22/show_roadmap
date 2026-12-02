@@ -23,6 +23,7 @@ const PATHS = {
   link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
   logo: '<path d="M4 18c2-6 6-10 16-12"/><path d="M4 18h16"/><circle cx="18" cy="6" r="2"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
   bed: '<path d="M3 18V6M3 12h18v6M21 18v-4a3 3 0 0 0-3-3H10v4"/><circle cx="7" cy="10" r="2"/>',
   train: '<rect x="5" y="3" width="14" height="13" rx="3"/><path d="M5 10h14M8 20l-2 2M16 20l2 2M9 16l-1 4M15 16l1 4"/>',
   euro: '<path d="M18 7a6 6 0 1 0 0 10"/><path d="M4 10h9M4 14h9"/>',

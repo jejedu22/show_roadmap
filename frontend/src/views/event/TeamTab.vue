@@ -4,6 +4,7 @@ import { post, put, del, toast, showError } from '../../api.js'
 import Avatar from '../../components/Avatar.vue'
 import Icon from '../../components/Icon.vue'
 import ListSelect from '../../components/ListSelect.vue'
+import { book, key, loadBook } from '../../lodgingBook.js'
 
 const { ev, apply, allowed } = inject('event')
 const rows = reactive({})
@@ -14,8 +15,19 @@ const person = reactive({ lastName: '', firstName: '', function: '', homeCity: '
 watch(ev, (e) => {
   // group : même valeur pour les occupants d'une même chambre partagée
   for (const p of e.participations) rows[p.id] = { id: p.id, role: p.role, roomType: p.roomType, group: p.roomWith?.length ? `g${Math.min(p.id, ...p.roomWith)}` : '',
-    departureCity: p.departureCity, lodgingId: p.lodgingId ?? '', note: p.note }
+    departureCity: p.departureCity, lodgingId: p.selfLodged ? 'self' : (p.lodgingId ?? ''), lodgingNote: p.lodgingNote || '', note: p.note }
 }, { immediate: true })
+
+// Carnet d'hébergements : ceux qui ne sont pas déjà dans la date, ceux de la ville de la date d'abord
+loadBook().catch(() => {})
+const bookChoices = computed(() => {
+  const here = new Set(ev.value.lodgings.map((l) => key(l.name)))
+  const rest = book.entries.filter((b) => !here.has(key(b.name)))
+  const city = key(ev.value.city)
+  const local = city ? rest.filter((b) => key(b.city) === city) : []
+  return { local, other: rest.filter((b) => !local.includes(b)) }
+})
+const bookLabel = (b) => b.city ? `${b.name} — ${b.city}` : b.name
 
 // Chambres partagées : double, twin (deux personnes) ou appartement (plusieurs) ; « group » relie les occupants
 const ROOMS = { single: 'Single', double: 'Double (grand lit)', twin: 'Twin (deux lits)', appartement: 'Appartement' }
@@ -30,7 +42,7 @@ const leave = (id) => {
   if (rest.length === 1) rows[rest[0]].group = '' // une personne seule ne partage plus rien
 }
 // Double, twin : une seule autre personne ; libres, ou déjà dans cette chambre
-const mates = (p) => ev.value.participations.filter((o) => o.id !== p.id && (!rows[o.id]?.group || rows[o.id].group === rows[p.id].group))
+const mates = (p) => ev.value.participations.filter((o) => o.id !== p.id && rows[o.id]?.lodgingId !== 'self' && (!rows[o.id]?.group || rows[o.id].group === rows[p.id].group))
 function setMate(id, mateId) {
   others(id).forEach(leave)
   if (!mateId) return leave(id)
@@ -53,7 +65,7 @@ function setRoomType(id, type) {
 }
 const roomWarning = (p) => {
   const r = rows[p.id]
-  if (!r || !shared(r)) return ''
+  if (!r || !shared(r) || r.lodgingId === 'self') return ''
   if (!others(p.id).length) return r.roomType === 'appartement' ? '' : 'Chambre à partager : choisissez le second occupant'
   const diff = others(p.id).filter((o) => String(rows[o].lodgingId ?? '') !== String(r.lodgingId ?? ''))
   return diff.length ? `Hébergement différent de ${diff.map(nameOf).join(', ')}` : ''
@@ -100,16 +112,22 @@ async function createAndAdd() {
         <div class="form-grid" style="margin-top:12px">
           <label class="field">Fonction sur cette date<ListSelect v-model="rows[p.id].role" kind="function" /></label>
           <label class="field">Ville de départ<input v-model="rows[p.id].departureCity"></label>
-          <label class="field">Chambre<select :value="rows[p.id].roomType" @change="setRoomType(p.id, $event.target.value)">
+          <label v-if="rows[p.id].lodgingId !== 'self'" class="field">Chambre<select :value="rows[p.id].roomType" @change="setRoomType(p.id, $event.target.value)">
             <option v-for="(label, r) in ROOMS" :key="r" :value="r">{{ label }}</option></select></label>
-          <label v-if="shared(rows[p.id]) && rows[p.id].roomType !== 'appartement'" class="field">Partagée avec
+          <label v-if="rows[p.id].lodgingId !== 'self' && shared(rows[p.id]) && rows[p.id].roomType !== 'appartement'" class="field">Partagée avec
             <select :value="others(p.id)[0] ?? ''" @change="setMate(p.id, Number($event.target.value) || '')">
               <option value="">— à choisir —</option><option v-for="o in mates(p)" :key="o.id" :value="o.id">{{ o.person.fullName }}</option></select></label>
-          <fieldset v-if="rows[p.id].roomType === 'appartement'" class="field wide flatmates"><legend>Partagé avec</legend>
-            <label v-for="o in ev.participations.filter((x) => x.id !== p.id)" :key="o.id" class="flatmate">
+          <fieldset v-if="rows[p.id].lodgingId !== 'self' && rows[p.id].roomType === 'appartement'" class="field wide flatmates"><legend>Partagé avec</legend>
+            <label v-for="o in ev.participations.filter((x) => x.id !== p.id && rows[x.id]?.lodgingId !== 'self')" :key="o.id" class="flatmate">
               <input type="checkbox" :checked="others(p.id).includes(o.id)" @change="toggleFlatmate(p.id, o.id)">{{ o.person.fullName }}</label>
           </fieldset>
-          <label class="field">Hébergement<select v-model="rows[p.id].lodgingId"><option value="">— à choisir —</option><option v-for="l in ev.lodgings" :key="l.id" :value="l.id">{{ l.name }}</option></select></label>
+          <label class="field">Hébergement<select v-model="rows[p.id].lodgingId" @change="rows[p.id].lodgingId === 'self' && leave(p.id)"><option value="">— à choisir —</option>
+            <option value="self">Autonome (se loge par ses propres moyens)</option>
+            <optgroup v-if="ev.lodgings.length" label="Hébergements de la date"><option v-for="l in ev.lodgings" :key="l.id" :value="l.id">{{ l.name }}</option></optgroup>
+            <optgroup v-if="bookChoices.local.length" :label="`Carnet — ${ev.city}`"><option v-for="b in bookChoices.local" :key="b.id" :value="`book:${b.id}`">{{ b.name }}</option></optgroup>
+            <optgroup v-if="bookChoices.other.length" label="Carnet — autres villes"><option v-for="b in bookChoices.other" :key="b.id" :value="`book:${b.id}`">{{ bookLabel(b) }}</option></optgroup>
+          </select></label>
+          <label v-if="rows[p.id].lodgingId === 'self'" class="field">Précision<input v-model="rows[p.id].lodgingNote" maxlength="120" placeholder="Chez sa famille, camping-car…"></label>
           <label class="field wide">Note<input v-model="rows[p.id].note" placeholder="Arrive en voiture, allergie…"></label>
         </div>
         <p v-if="roomWarning(p)" class="chip warn" style="margin:10px 0 0;white-space:normal">{{ roomWarning(p) }}</p>

@@ -20,12 +20,17 @@ class Readiness
         $people = $ev->participations->count();
         $nights = 0;
         $withoutLodging = [];
+        $selfLodged = 0;
         $missingLegs = [];
         $covered = 0;
         foreach ($ev->participations as $p) {
             $personNights = 0;
             foreach ($p->days as $d) {
                 $personNights += $d->night;
+            }
+            if ($p->selfLodged) {
+                ++$selfLodged; // autonome : se loge seul, nuits non comptées
+                $personNights = 0;
             }
             $nights += $personNights;
             if ($personNights > 0 && !$p->lodging) {
@@ -41,7 +46,8 @@ class Readiness
         }
         $quote = $this->quotes->compute($ev);
         $hasInfo = '' !== trim($ev->address) || '' !== trim($ev->venueContact);
-        $stayDone = $people > 0 && $ev->lodgings->count() > 0 && !$withoutLodging;
+        // Fait : chacun a un hébergement (ou est autonome), et il y a au moins un hébergement si quelqu'un dort sur place
+        $stayDone = $people > 0 && !$withoutLodging && ($ev->lodgings->count() > 0 || (0 === $nights && $selfLodged > 0));
         $inv = Invitations::summary($ev);
         $fmt = fn (float $x) => number_format($x, 0, ',', "\u{202F}")."\u{a0}€";
 
@@ -50,7 +56,7 @@ class Readiness
             ['key' => 'team', 'label' => 'Équipe', 'done' => $people > 0, 'detail' => $people ? $people.' personne'.($people > 1 ? 's' : '') : 'Personne pour l\'instant'],
             ['key' => 'travel', 'label' => 'Voyages', 'done' => $people > 0 && $covered === 2 * $people, 'detail' => $covered.' / '.(2 * $people).' trajets'],
             ['key' => 'stay', 'label' => 'Séjour', 'done' => $stayDone,
-                'detail' => $stayDone ? $nights.' nuitée'.($nights > 1 ? 's' : '') : ($ev->lodgings->isEmpty() ? 'Hébergement à ajouter' : 'Hébergement à attribuer')],
+                'detail' => $stayDone ? $nights.' nuitée'.($nights > 1 ? 's' : '').($selfLodged ? ' · '.$selfLodged.' autonome'.($selfLodged > 1 ? 's' : '') : '') : ($ev->lodgings->isEmpty() ? 'Hébergement à ajouter' : 'Hébergement à attribuer')],
             // Facultatif : devis signé par l'organisateur, comparé au réalisé
             ['key' => 'signed', 'label' => 'Devis initial', 'optional' => true, 'done' => null !== $ev->signedQuoteNumber || null !== $ev->signedTeamTravel || null !== $ev->signedMeals || null !== $ev->signedNights || (bool) $ev->signedQuoteDetail,
                 'detail' => null !== $ev->signedQuoteNumber ? 'N° '.$ev->signedQuoteNumber : (null !== $ev->signedTeamTravel || null !== $ev->signedMeals || null !== $ev->signedNights ? 'Saisi' : 'Facultatif')],
@@ -72,7 +78,7 @@ class Readiness
             $todo[] = ['label' => 'Composer l\'équipe', 'step' => 'team'];
         }
         array_push($todo, ...$missingLegs);
-        if ($people && $ev->lodgings->isEmpty()) {
+        if ($people && $ev->lodgings->isEmpty() && ($nights > 0 || !$selfLodged)) {
             $todo[] = ['label' => 'Ajouter un hébergement', 'step' => 'stay'];
         } elseif ($withoutLodging) {
             $todo[] = ['label' => 'Attribuer un hébergement à '.implode(', ', $withoutLodging), 'step' => 'stay'];
