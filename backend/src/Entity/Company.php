@@ -31,6 +31,24 @@ class Company
     #[ORM\Column(length: 20, nullable: true)]
     public ?string $theme = null;
 
+    /** Tarifs par défaut des nouvelles dates (HT) : repas, petit-déjeuner, nuitée, camion (€ / km), TVA (%) */
+    public const RATES = ['mealRate', 'breakfastRate', 'nightRate', 'truckRate', 'vatRate'];
+
+    #[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2, options: ['default' => '21.40'])]
+    public string $mealRate = '21.40';
+
+    #[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2, options: ['default' => '7.00'])]
+    public string $breakfastRate = '7.00';
+
+    #[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2, options: ['default' => '0.00'])]
+    public string $nightRate = '0.00';
+
+    #[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2, options: ['default' => '1.10'])]
+    public string $truckRate = '1.10';
+
+    #[ORM\Column(type: Types::DECIMAL, precision: 5, scale: 2, options: ['default' => '5.50'])]
+    public string $vatRate = '5.50';
+
     /** Date du logo (Paramètres) ; null = pas de logo. L'image est dans CompanyLogo. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     public ?\DateTimeImmutable $logoAt = null;
