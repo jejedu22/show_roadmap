@@ -67,7 +67,7 @@
     {% set keep = loop.first and s.body|length < 700 %}
     {% if keep %}<div class="keep">{% endif %}
     {% if loop.first %}<div class="sec"><span class="dot coral"></span>Infos pratiques</div>{% endif %}
-    <div class="card info"><h3>{{ s.title }}</h3><div class="pre">{{ s.body }}</div></div>
+    <div class="card info"><h3>{{ s.title }}</h3>{% if s.rich %}<div class="rich">{{ s.html|raw }}</div>{% else %}<div class="pre">{{ s.body }}</div>{% endif %}</div>
     {% if keep %}</div>{% endif %}
   {% endfor %}
 

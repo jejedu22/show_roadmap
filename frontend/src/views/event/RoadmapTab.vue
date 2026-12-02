@@ -5,6 +5,7 @@ import { fdate } from '../../format.js'
 import Icon from '../../components/Icon.vue'
 import ListSelect from '../../components/ListSelect.vue'
 import SchedulePdfDialog from '../../components/SchedulePdfDialog.vue'
+import RichEditor from '../../components/RichEditor.vue'
 
 const { ev, apply, allowed } = inject('event')
 const slots = reactive({})
@@ -18,7 +19,7 @@ watch(ev, (e) => {
   for (const s of e.schedule) slots[s.id] = { ...s }
   for (const s of e.sections) sections[s.id] = { ...s }
   newSlot.value = { day: newSlot.value.day || e.firstDate, time: '', label: '', detail: '' }
-  newSection.value = { title: '', body: '', position: (e.sections.length + 1) * 10 }
+  newSection.value = { title: '', html: '', position: (e.sections.length + 1) * 10 }
 }, { immediate: true })
 
 const url = (kind, id = '') => `/events/${ev.value.id}/items/${kind}${id ? '/' + id : ''}`
@@ -56,20 +57,21 @@ async function saveSection(s) { if (await saved(put(url('section', s.id), sectio
         <article v-for="s in ev.sections" :key="s.id" style="border-top:1px solid var(--line);padding:12px 0">
           <form v-if="editing === s.id" style="display:flex;flex-direction:column;gap:10px" @submit.prevent="saveSection(s)">
             <div class="form-grid"><label class="field">Titre<input v-model="sections[s.id].title" required></label><label class="field">Position<input v-model="sections[s.id].position" type="number"></label></div>
-            <label class="field">Contenu<textarea v-model="sections[s.id].body" rows="5" /></label>
+            <div class="field">Contenu<RichEditor v-model="sections[s.id].html" :label="`Contenu de ${s.title}`" min-height="140px" /></div>
             <div class="actions"><button class="btn btn-primary">Enregistrer</button><button type="button" class="btn btn-ghost" @click="editing = null">Annuler</button>
               <button type="button" class="btn btn-danger" style="margin-left:auto" @click="saved(del(url('section', s.id)))">Supprimer</button></div>
           </form>
           <template v-else>
             <div class="card-head" style="margin-bottom:2px"><h3>{{ s.title }}</h3>
               <button class="btn btn-sm btn-icon" :aria-label="`Modifier ${s.title}`" @click="editing = s.id"><Icon name="edit" :size="16" /></button></div>
-            <p class="small" style="margin:0;white-space:pre-wrap">{{ s.body }}</p>
+            <!-- HTML filtré par le serveur (RichText) : balises et classes de mise en forme seulement -->
+            <div class="small rich" v-html="s.html" />
           </template>
         </article>
         <form style="border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:10px" @submit.prevent="saved(post(url('section'), newSection))">
           <datalist id="sec-titles"><option v-for="t in TITLES" :key="t" :value="t" /></datalist>
           <div class="form-grid"><label class="field">Nouveau bloc<input v-model="newSection.title" list="sec-titles" required></label><label class="field">Position<input v-model="newSection.position" type="number"></label></div>
-          <label class="field">Contenu<textarea v-model="newSection.body" rows="3" /></label>
+          <div class="field">Contenu<RichEditor :key="ev.sections.length" v-model="newSection.html" :disabled="!allowed('events.edit')" label="Contenu du nouveau bloc" placeholder="Horaires, adresse, code wifi…" min-height="90px" /></div>
           <button class="btn" style="align-self:flex-start"><Icon name="plus" :size="16" />Ajouter le bloc</button>
         </form>
       </section>

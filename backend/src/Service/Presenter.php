@@ -190,6 +190,8 @@ class Presenter
             'extras' => $e->extras->map(fn ($x) => ['id' => $x->id, 'label' => $x->label, 'amount' => (float) $x->amount,
                 'kind' => $x->kind])->getValues(),
             'sections' => $e->sections->map(fn ($s) => ['id' => $s->id, 'title' => $s->title, 'body' => $s->body,
+                // Mise en forme : filtrée à l'enregistrement et de nouveau ici (affichée telle quelle dans le PDF et l'écran)
+                'html' => null !== $s->html ? RichText::sanitize($s->html) : RichText::fromText($s->body), 'rich' => null !== $s->html,
                 'position' => $s->position])->getValues(),
             'schedule' => array_map(fn ($s) => ['id' => $s->id, 'day' => Input::iso($s->day), 'time' => $s->time,
                 'label' => $s->label, 'detail' => $s->detail,

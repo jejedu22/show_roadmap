@@ -68,6 +68,14 @@
   .card h3 { margin: 0 0 3pt; font-size: 10.5pt; }
   .card .who { margin-top: 4pt; font-size: 8.5pt; color: {{ theme.violet }}; font-weight: bold; }
   .pre { white-space: pre-wrap; }
+  /* Blocs mis en forme (RichText : seules ces classes passent) */
+  .rich p { margin: 0 0 4pt; } .rich p:last-child, .rich ul:last-child, .rich ol:last-child { margin-bottom: 0; }
+  .rich ul, .rich ol { margin: 0 0 4pt; padding-left: 14pt; } .rich li { margin: 0 0 1.5pt; }
+  .rich .c-ink { color: #1b1b3a; } .rich .c-red { color: #c8102e; } .rich .c-orange { color: #c25400; } .rich .c-green { color: #00796b; }
+  .rich .c-blue { color: #1f5fbf; } .rich .c-violet { color: #6a1b9a; } .rich .c-grey { color: #6b6b80; }
+  .rich .hl-yellow { background: #ffe98a; } .rich .hl-green { background: #c8f2dc; } .rich .hl-pink { background: #ffd3e0; } .rich .hl-blue { background: #d4e6ff; }
+  .rich .f-serif { font-family: "DejaVu Serif", serif; } .rich .f-mono { font-family: "DejaVu Sans Mono", monospace; }
+  .rich .s-small { font-size: 7.8pt; } .rich .s-large { font-size: 11.5pt; }
 
   table.slots { width: 100%; border-collapse: collapse; }
   table.slots td { padding: 3pt 6pt; border-bottom: .6pt dashed {{ theme.line2 }}; }
