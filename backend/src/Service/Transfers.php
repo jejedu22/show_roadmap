@@ -16,7 +16,8 @@ final class Transfers
     public static function rows(array $ev): array
     {
         $key = fn (array $l, string $time) => [$l['day'], Input::minutes($l[$time] ?: $l['depTime'])];
-        $transport = fn (array $l) => implode(' · ', array_filter([$l['mode'], $l['reference']]));
+        // Mode et numéro du train (« TGV 8612 ») ; jamais la référence du dossier de réservation
+        $transport = fn (array $l) => trim($l['mode'].' '.($l['trainNumber'] ?? ''));
         $rows = [];
         foreach ($ev['participations'] as $p) {
             $out = array_values(array_filter($p['legs'], fn ($l) => 'outbound' === $l['direction']));

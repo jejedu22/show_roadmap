@@ -15,13 +15,14 @@ class TransfersTest extends ApiTestCase
         $id = $ev['id'];
         $ev = $this->call('POST', "/api/events/$id/participations", ['personIds' => array_column($ev['availablePeople'], 'id')]);
         $pid = array_column(array_map(fn ($p) => ['n' => $p['person']['firstName'], 'id' => $p['id']], $ev['participations']), 'id', 'n');
-        $leg = fn ($p, $dir, $day, $o, $d, $dep, $arr, $mode = 'Train', $ref = '') => $this->call('POST', "/api/events/$id/items/leg",
-            ['participationId' => $p, 'direction' => $dir, 'day' => $day, 'origin' => $o, 'destination' => $d, 'depTime' => $dep, 'arrTime' => $arr, 'mode' => $mode, 'reference' => $ref]);
+        $leg = fn ($p, $dir, $day, $o, $d, $dep, $arr, $mode = 'Train', $ref = '', $num = '') => $this->call('POST', "/api/events/$id/items/leg",
+            ['participationId' => $p, 'direction' => $dir, 'day' => $day, 'origin' => $o, 'destination' => $d, 'depTime' => $dep, 'arrTime' => $arr, 'mode' => $mode, 'reference' => $ref, 'trainNumber' => $num]);
         // Luc : correspondance à l'aller (arrivée = 2e trajet), deux trajets au retour (départ = 1er)
         $leg($pid['Luc'], 'outbound', '2027-01-18', 'Lille', 'Paris', '7h00', '8h05');
-        $leg($pid['Luc'], 'outbound', '2027-01-18', 'Paris', 'Beauvais', '9h10', '10h25', 'Train', 'ABC123');
+        $ev = $leg($pid['Luc'], 'outbound', '2027-01-18', 'Paris', 'Beauvais', '9h10', '10h25', 'TGV INOUI', 'ABC123', '8612');
+        self::assertContains('8612', array_column(array_merge(...array_column($ev['participations'], 'legs')), 'trainNumber'));
         $leg($pid['Luc'], 'return', '2027-01-21', 'Paris', 'Lille', '20h46', '21h48');
-        $leg($pid['Luc'], 'return', '2027-01-21', 'Beauvais', 'Paris', '18h35', '19h50');
+        $leg($pid['Luc'], 'return', '2027-01-21', 'Beauvais', 'Paris', '18h35', '19h50', 'TER', 'XYZ789', '847123');
         // Anna : arrive la veille, pas de retour
         $leg($pid['Anna'], 'outbound', '2027-01-17', 'Lyon', 'Beauvais', '13h00', '17h30');
 
@@ -39,6 +40,28 @@ class TransfersTest extends ApiTestCase
         self::assertSame(['10h25', 'Beauvais', '18h35', 'Beauvais'], [$data[1][4], $data[1][5], $data[1][7], $data[1][8]]);
         self::assertNotContains('Transport (aller)', array_merge(...$rows));
         self::assertSame('Téléphone', array_values(array_filter($rows, fn ($r) => 'Nom' === $r[0]))[0][2]);
+
+        // PDF : mode et numéro du train, jamais la référence du dossier ; feuille de route : jamais le numéro du train
+        if (null === shell_exec('command -v pdftotext')) {
+            self::markTestIncomplete('pdftotext absent');
+        }
+        $text = function (string $doc) use ($id): string {
+            $this->client->request('GET', "/api/events/$id/pdf/$doc");
+            $pdf = tempnam(sys_get_temp_dir(), 'p');
+            file_put_contents($pdf, $this->client->getInternalResponse()->getContent());
+            $t = (string) shell_exec('pdftotext -layout '.escapeshellarg($pdf).' -');
+            unlink($pdf);
+
+            return preg_replace('/\s+/u', ' ', $t);
+        };
+        $t = $text('transfers');
+        self::assertStringContainsString('TGV INOUI 8612', $t);
+        self::assertStringContainsString('TER 847123', $t);
+        self::assertStringNotContainsString('ABC123', $t);
+        self::assertStringNotContainsString('XYZ789', $t);
+        $r = $text('roadmap');
+        self::assertStringNotContainsString('8612', $r);
+        self::assertStringNotContainsString('847123', $r);
 
         // Aussi dans l'export complet ; PDF disponible avec le simple droit de consultation, sans les téléphones
         $this->client->request('GET', "/api/events/$id/export.xlsx");

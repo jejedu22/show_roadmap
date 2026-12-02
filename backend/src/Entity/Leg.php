@@ -45,6 +45,10 @@ class Leg
     #[ORM\Column(length: 60)]
     public string $reference = '';
 
+    /** Numéro du train (ou du vol) : seulement dans le PDF « Arrivées et départs », jamais dans la feuille de route */
+    #[ORM\Column(length: 32, options: ['default' => ''])]
+    public string $trainNumber = '';
+
     #[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2)]
     public string $price = '0.00';
 
