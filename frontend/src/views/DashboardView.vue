@@ -51,7 +51,7 @@ const greeting = computed(() => (session.user.name || '').split(' ')[0] || 'à v
         </div>
       </div>
       <div class="actions">
-        <RouterLink v-if="can('events.edit', company.permissions) && can('people.edit', company.permissions)" class="btn" :to="`/companies/${company.id}/import`"><Icon name="upload" />Importer des devis</RouterLink>
+        <RouterLink v-if="can('finance.edit', company.permissions)" class="btn" :to="`/companies/${company.id}/quotes`"><Icon name="file" />Devis</RouterLink>
         <button v-if="can('events.edit', company.permissions)" class="btn btn-primary" @click="creating = true"><Icon name="plus" />Nouvelle date</button>
       </div>
     </header>
@@ -75,7 +75,7 @@ const greeting = computed(() => (session.user.name || '').split(' ')[0] || 'à v
       <p>Commencez par créer une date : vous pourrez y ajouter un nouveau spectacle au passage.</p>
       <div class="actions" style="justify-content:center">
         <button v-if="can('events.edit', company.permissions)" class="btn btn-primary" @click="creating = true"><Icon name="plus" />Créer une première date</button>
-        <RouterLink v-if="can('events.edit', company.permissions) && can('people.edit', company.permissions)" class="btn" :to="`/companies/${company.id}/import`"><Icon name="upload" />Importer des devis Excel</RouterLink>
+        <RouterLink v-if="can('finance.edit', company.permissions)" class="btn" :to="`/companies/${company.id}/quotes`"><Icon name="file" />Rédiger un devis</RouterLink>
       </div>
     </div>
 

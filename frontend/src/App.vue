@@ -20,18 +20,19 @@ watch(() => route.fullPath, () => { menuOpen.value = false; switcherOpen.value =
 const current = computed(() => companies.value.find((c) => c.id === session.companyId) || null)
 const shell = computed(() => session.user && !route.meta.bare)
 // Couleurs : celles de la compagnie sur ses pages (tableau de bord, dates, documents…), sinon le thème par défaut
-const inCompany = computed(() => /^\/(companies\/\d+|events\/)/.test(route.path))
+const inCompany = computed(() => /^\/(companies\/\d+|events\/|quotes\/)/.test(route.path))
 watch(() => [inCompany.value && session.user ? current.value?.theme : null, themes.defaultKey, Object.keys(themes.catalog).length],
   ([key]) => applyThemeKey(key), { immediate: true })
 const cid = computed(() => current.value?.id)
 const NAV = computed(() => [['', 'Tableau de bord', 'dashboard'], ['/calendar', 'Calendrier', 'calendar'], ['/shows', 'Spectacles', 'shows'],
+  ...(can('finance.view', current.value?.permissions) ? [['/quotes', 'Devis', 'file']] : []),
   ...(can('finance.view', current.value?.permissions) ? [['/cessions', 'Cessions', 'euro']] : []),
   ['/people', 'Annuaire', 'people'],
-  ...(can('events.edit', current.value?.permissions) && can('people.edit', current.value?.permissions) ? [['/import', 'Importer des devis', 'upload']] : []),
   ...(can('company.manage', current.value?.permissions) || can('companies.delete') ? [['/settings', 'Paramètres', 'settings']] : [])])
 const ADMIN = computed(() => [['/admin/users', 'Utilisateurs', 'user', 'users.manage'], ['/admin/groups', 'Groupes et droits', 'people', 'groups.manage'],
   ['/admin/lists', 'Listes', 'menu', 'lists.manage'], ['/admin/appearance', 'Apparence', 'palette', 'theme.manage'], ['/admin/audit', 'Journal', 'file', 'users.manage']].filter(([, , , perm]) => can(perm)))
-const isActive = (suffix) => suffix === '' ? route.path === `/companies/${cid.value}` || route.path.startsWith('/events/') : route.path === `/companies/${cid.value}${suffix}`
+const isActive = (suffix) => suffix === '' ? route.path === `/companies/${cid.value}` || route.path.startsWith('/events/')
+  : route.path === `/companies/${cid.value}${suffix}` || (suffix === '/quotes' && route.path.startsWith('/quotes/'))
 
 const retry = () => window.location.reload()
 window.addEventListener('online', () => { if (session.unreachable) retry() })

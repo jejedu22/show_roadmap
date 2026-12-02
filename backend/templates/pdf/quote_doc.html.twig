@@ -1,0 +1,63 @@
+{% extends 'pdf/layout.html.twig' %}
+{# Devis rédigé : représentations, défraiements par jour, déplacements, totaux ; bon pour accord #}
+{% set t = q.totals %}
+{% block hero_chip %}<div class="chip">{{ q.periodLabel ?: 'Période à déterminer' }}{% if t.performancesCount %} · {{ t.performancesCount }} représentation{{ t.performancesCount > 1 ? 's' }}{% endif %}</div>{% endblock %}
+{% block body %}
+  <table class="meta">
+    <tr><td class="k">Devis n°</td><td><b>{{ q.number }}</b> · fourni le {{ q.issuedOn|date('d/m/Y') }}{% if q.validUntil %} · valable jusqu'au {{ q.validUntil|date('d/m/Y') }}{% endif %}</td></tr>
+    {% if q.organizer %}<tr><td class="k">Organisateur</td><td class="pre">{{ q.organizer }}</td></tr>{% endif %}
+    {% if q.venue or q.city %}<tr><td class="k">Lieu</td><td>{{ [q.venue, q.city]|filter(x => x)|join(', ') }}</td></tr>{% endif %}
+    <tr><td class="k">Période</td><td>{{ q.periodLabel ?: 'à déterminer' }}</td></tr>
+  </table>
+
+  <div class="keep"><div class="sec"><span class="dot violet"></span>Représentations</div>
+  <table class="grid">
+    <thead><tr><th>Intitulé</th><th class="c" style="width:12%">Nombre</th><th style="width:16%">Tarif</th><th class="r" style="width:20%">Montant HT</th></tr></thead>
+    <tbody>{% for l in q.performances %}<tr><td>{{ l.label }}</td><td class="c">{{ l.count }}</td><td>{{ l.tariff }}</td><td class="r">{{ l.amount|money }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td colspan="3">Total cession</td><td class="r">{{ t.cession|money }}</td></tr></tfoot>
+  </table></div>
+
+  {% if q.days|length %}
+  <div class="keep"><div class="sec"><span class="dot sun"></span>Défraiements (1)</div>
+  <table class="grid">
+    <thead><tr><th>Jour</th><th style="width:15%">Date</th><th class="c" style="width:11%">Personnes</th>
+      <th class="c" style="width:12%">Repas midi<br>{{ q.mealRate|money }}</th><th class="c" style="width:12%">Repas soir<br>{{ q.mealRate|money }}</th>
+      <th class="c" style="width:13%">Hôtel + pdéj.<br>{{ q.nightRate > 0 ? q.nightRate|money : 'PEC' }}</th></tr></thead>
+    <tbody>{% for d in q.days %}<tr><td>{{ d.label }}</td><td>{{ d.day ? d.day|fdayshort : '' }}</td><td class="c">{{ d.people }}</td>
+      <td class="c">{{ d.lunches }}</td><td class="c">{{ d.dinners }}</td><td class="c">{{ d.nights }}</td></tr>{% endfor %}</tbody>
+    <tfoot>
+      <tr><td colspan="3">Totaux · {{ t.meals }} repas</td><td class="c">{{ t.lunches }}</td><td class="c">{{ t.dinners }}</td><td class="c">{{ t.nights }}</td></tr>
+      <tr><td colspan="5">Total défraiements</td><td class="r">{{ t.allowances|money }}</td></tr>
+    </tfoot>
+  </table></div>
+  {% endif %}
+
+  {% if q.travel|length %}
+  <div class="keep"><div class="sec"><span class="dot coral"></span>Déplacements équipe / décor</div>
+  <table class="grid">
+    <thead><tr><th style="width:30%">Intitulé</th><th>Détail</th><th class="r" style="width:20%">Montant HT</th></tr></thead>
+    <tbody>{% for l in q.travel %}<tr><td>{{ l.label }}</td><td>{{ l.detail }}</td><td class="r">{{ l.amount|money }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td colspan="2">Total déplacements</td><td class="r">{{ t.travel|money }}</td></tr></tfoot>
+  </table></div>
+  {% endif %}
+
+  <div class="keep">
+  <div class="total">
+    <table style="width:100%">
+      <tr><td>Total HT</td><td style="text-align:right">{{ t.totalHt|money }}</td></tr>
+      <tr><td>TVA {{ q.vatRate|num }} %</td><td style="text-align:right">{{ t.vat|money }}</td></tr>
+      <tr><td class="big">Total TTC</td><td class="big" style="text-align:right">{{ t.totalTtc|money }}</td></tr>
+    </table>
+  </div>
+  {% if q.days|length %}<p class="muted" style="margin:6pt 0 0;font-size:7.5pt">(1) Indemnités repas sur la base du tarif SYNDEAC, susceptible d'augmentation.</p>{% endif %}
+  {% if q.notes %}<p class="pre" style="margin:6pt 0 0">{{ q.notes }}</p>{% endif %}
+  <table class="sign"><tr><td>Bon pour accord<br>Date :</td><td>Signature et cachet de l'organisateur</td></tr></table>
+  </div>
+  <style>
+    table.meta { width: 100%; border-collapse: collapse; margin-bottom: 4pt; }
+    table.meta td { padding: 2.5pt 0; vertical-align: top; } table.meta td.k { width: 22%; color: {{ theme.muted }}; }
+    table.grid tfoot tr + tr td { border-top: .6pt solid {{ theme.ink }}; }
+    table.sign { width: 100%; margin-top: 14pt; border-collapse: separate; border-spacing: 10pt 0; }
+    table.sign td { width: 50%; height: 62pt; vertical-align: top; padding: 7pt; border: .8pt dashed {{ theme.line2 }}; border-radius: 8pt; color: {{ theme.muted }}; }
+  </style>
+{% endblock %}
