@@ -2,6 +2,7 @@
 
 namespace App\Service;
 
+use App\Entity\Company;
 use App\Entity\Event;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -130,6 +131,65 @@ class XlsxExporter
         $this->signedSheet($book, $ev, $perDiem, $travel);
 
         return $this->write($book);
+    }
+
+    /**
+     * Suivi des cessions d'une compagnie ($rows : Cessions::rows, déjà filtrées par spectacle et statut) : détail des dates,
+     * totaux par mois de l'année $year (une colonne par spectacle) et par année, en formules reliées au détail.
+     *
+     * @param array<int, string> $shows spectacles en colonnes (id => titre)
+     */
+    public function exportCessions(Company $c, array $rows, array $shows, int $year, bool $ttc): string
+    {
+        $book = $this->book($c, 'Cessions');
+        $unit = $ttc ? 'TTC' : 'HT';
+        $amount = fn (array $r) => $ttc ? $r['feeTtc'] : $r['fee'];
+        $sub = $c->name.' · cessions '.$unit.' · mois de la première représentation · dates annulées non comptées';
+        $months = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+
+        // Détail : une ligne par date ; les tableaux de synthèse additionnent ces cellules
+        $ws = $this->newSheet($book, $sub, 'Détail', $this->rgb('ink'));
+        $detail = $this->block($ws, self::HEADER_ROW, [['Date', 'date'], ['Mois', 'text', 12], ['Année', 'text', 8], ['Spectacle', 'text', 26], ['Lieu', 'text', 30],
+            ['Ville', 'text', 16], ['Statut', 'text', 11], ['Représentations', 'int', 14], ['Cession '.$unit, 'money', 15], ['Devis initial', 'money', 14]],
+            array_map(fn ($r) => [new \DateTimeImmutable($r['firstDate']), $months[(int) substr($r['firstDate'], 5, 2) - 1], substr($r['firstDate'], 0, 4), $r['showTitle'],
+                $r['venue'], $r['city'], ['confirmed' => 'Confirmé', 'option' => 'Option'][$r['status']] ?? $r['status'], $r['performances'], $amount($r),
+                null === $r['signedCession'] ? '' : [$ttc ? round($r['signedCession'] * (1 + $r['vatRate'] / 100), 2) : $r['signedCession'], 'money']], $rows),
+            ['total' => 'Total']);
+        $rows && $ws->setAutoFilter('A'.self::HEADER_ROW.':J'.$detail['last']);
+        $this->finish($ws, $sub, 10, self::HEADER_ROW);
+        $refs = [];
+        foreach ($rows as $i => $r) {
+            $refs[substr($r['firstDate'], 0, 4)][(int) substr($r['firstDate'], 5, 2)][$r['showId']][] = 'Détail!I'.($detail['first'] + $i);
+        }
+        $sum = fn (array $cells) => $cells ? new XlsxFormula('=SUM('.implode(',', $cells).')') : 0;
+        $L = fn (int $col) => Coordinate::stringFromColumnIndex($col);
+        $n = count($shows);
+        $columns = [['', 'text', 16], ...array_map(fn ($t) => [$t, 'money', 18], array_values($shows)), ...($n > 1 ? [['Total', 'money', 16]] : [])];
+        $rowTotal = $n > 1 ? new XlsxFormula('=SUM(B{r}:'.$L($n + 1).'{r})') : null;
+
+        // Par mois de l'année choisie
+        $table = [];
+        foreach ($months as $m => $label) {
+            $table[] = [$label, ...array_map(fn ($id) => $sum($refs[(string) $year][$m + 1][$id] ?? []), array_keys($shows)), ...($rowTotal ? [$rowTotal] : [])];
+        }
+        $columns[0][0] = 'Mois';
+        $this->table($book, $sub, "Par mois $year", $columns, $table, ['total' => "Total $year", 'tab' => $this->rgb('violet'), 'filter' => false, 'emphasis' => $n > 1 ? $n + 1 : null]);
+
+        // Par année
+        $years = array_keys($refs);
+        sort($years);
+        $columns[0][0] = 'Année';
+        $table = array_map(fn ($y) => [(string) $y, ...array_map(fn ($id) => $sum(array_merge(...array_values(array_map(fn ($byShow) => $byShow[$id] ?? [], $refs[$y])))), array_keys($shows)),
+            ...($rowTotal ? [$rowTotal] : [])], $years);
+        $this->table($book, $sub, 'Par année', $columns, $table, ['total' => 'Total', 'tab' => $this->rgb('sun'), 'filter' => false, 'emphasis' => $n > 1 ? $n + 1 : null]);
+        $book->setIndexByName('Détail', 2);
+
+        return $this->write($book);
+    }
+
+    public static function cessionsFilename(Company $c, int $year): string
+    {
+        return str_replace([' ', '/', '\''], ['_', '-', ''], 'Cessions_'.$year.'_'.$c->name).'.xlsx';
     }
 
     /** Arrivées et départs de l'équipe (transferts) : un classeur d'un onglet ; $withPhone : droit « Voir les coordonnées ». */
@@ -429,20 +489,21 @@ class XlsxExporter
         $this->finish($ws, $ev, $b['width'], self::HEADER_ROW);
     }
 
-    private function book(Event $ev, string $kind): Spreadsheet
+    private function book(Event|Company $ev, string $kind): Spreadsheet
     {
-        $this->c = Themes::forTemplates($this->themes->colorsFor($ev->show->company)); // couleurs de la compagnie
+        $company = $ev instanceof Company ? $ev : $ev->show->company;
+        $this->c = Themes::forTemplates($this->themes->colorsFor($company)); // couleurs de la compagnie
         $book = new Spreadsheet();
         $book->removeSheetByIndex(0);
-        $book->getProperties()->setCreator('Show Roadmap')->setTitle($kind.' — '.$ev->show->title.' — '.$ev->venue)
-            ->setSubject($ev->show->title)->setCompany($ev->show->company->name);
+        $book->getProperties()->setCreator('Show Roadmap')->setTitle($ev instanceof Company ? $kind.' — '.$company->name : $kind.' — '.$ev->show->title.' — '.$ev->venue)
+            ->setSubject($ev instanceof Company ? $kind : $ev->show->title)->setCompany($company->name);
         $book->getDefaultStyle()->getFont()->setName('Calibri')->setSize(10)->getColor()->setRGB($this->rgb('ink'));
 
         return $book;
     }
 
     /** Un onglet d'un seul tableau : bandeau, tableau, filtres, volets figés, impression ; renvoie les lignes utilisées (voir block). */
-    private function table(Spreadsheet $book, Event $ev, string $title, array $columns, array $rows, array $opts = []): array
+    private function table(Spreadsheet $book, Event|string $ev, string $title, array $columns, array $rows, array $opts = []): array
     {
         $ws = $this->newSheet($book, $ev, $title, $opts['tab'] ?? $this->rgb('violet'), $opts['note'] ?? null);
         $b = $this->block($ws, self::HEADER_ROW, $columns, $rows, $opts);
@@ -455,7 +516,7 @@ class XlsxExporter
     }
 
     /** Onglet vide avec son bandeau : titre, spectacle, lieu, dates, note éventuelle. */
-    private function newSheet(Spreadsheet $book, Event $ev, string $title, string $tab, ?string $note = null): Worksheet
+    private function newSheet(Spreadsheet $book, Event|string $ev, string $title, string $tab, ?string $note = null): Worksheet
     {
         $ws = $book->createSheet();
         $ws->setTitle($title);
@@ -464,8 +525,9 @@ class XlsxExporter
         $ws->setCellValueExplicit('A1', $title, DataType::TYPE_STRING);
         $ws->getStyle('A1')->getFont()->setBold(true)->setSize(16)->getColor()->setRGB($this->rgb('violet'));
         $ws->getRowDimension(1)->setRowHeight(24);
-        $period = $ev->firstDate->format('d/m/Y').($ev->lastDate != $ev->firstDate ? ' au '.$ev->lastDate->format('d/m/Y') : '');
-        $ws->setCellValueExplicit('A2', implode(' · ', array_filter([$ev->show->title, trim($ev->venue.($ev->city ? ', '.$ev->city : '')), $period])), DataType::TYPE_STRING);
+        // Sous-titre : la date (spectacle, lieu, période), ou le texte donné (onglets d'une compagnie)
+        $ws->setCellValueExplicit('A2', is_string($ev) ? $ev : implode(' · ', array_filter([$ev->show->title, trim($ev->venue.($ev->city ? ', '.$ev->city : '')),
+            $ev->firstDate->format('d/m/Y').($ev->lastDate != $ev->firstDate ? ' au '.$ev->lastDate->format('d/m/Y') : '')])), DataType::TYPE_STRING);
         $ws->getStyle('A2')->getFont()->setSize(10)->getColor()->setRGB($this->rgb('muted'));
         if (null !== $note) {
             $ws->setCellValueExplicit('A3', $note, DataType::TYPE_STRING);
@@ -612,7 +674,7 @@ class XlsxExporter
     }
 
     /** Volets figés (et en-tête répété à l'impression si $header), mise en page A4, pied de page. */
-    private function finish(Worksheet $ws, Event $ev, int $width, ?int $header = null): void
+    private function finish(Worksheet $ws, Event|string $ev, int $width, ?int $header = null): void
     {
         $ws->freezePane('B'.($header ? $header + 1 : self::HEADER_ROW));
         $setup = $ws->getPageSetup();
@@ -621,7 +683,7 @@ class XlsxExporter
             ->setFitToWidth(1)->setFitToHeight(0);
         $header && $setup->setRowsToRepeatAtTopByStartAndEnd($header, $header);
         $ws->getPageMargins()->setTop(0.5)->setBottom(0.6)->setLeft(0.4)->setRight(0.4);
-        $ws->getHeaderFooter()->setOddFooter('&L&8 '.self::footer($ev->show->title.' — '.$ev->venue).'&R&8 Page &P / &N');
+        $ws->getHeaderFooter()->setOddFooter('&L&8 '.self::footer(is_string($ev) ? $ev : $ev->show->title.' — '.$ev->venue).'&R&8 Page &P / &N');
         $ws->setSelectedCell('A'.($header ? $header + 1 : self::HEADER_ROW));
     }
 
