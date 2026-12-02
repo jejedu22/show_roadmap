@@ -928,7 +928,7 @@ class EventController extends ApiController
             foreach ($this->reusableLegs($ev, $src) as [$leg, $target, $direction]) {
                 $legs[] = ['id' => $leg->id, 'participationId' => $target->id, 'person' => $target->person->fullName(), 'direction' => $direction,
                     'day' => Input::iso($leg->day), 'origin' => $leg->origin, 'destination' => $leg->destination, 'depTime' => $leg->depTime,
-                    'arrTime' => $leg->arrTime, 'mode' => $leg->mode, 'travelClass' => $leg->travelClass, 'reference' => $leg->reference,
+                    'arrTime' => $leg->arrTime, 'mode' => $leg->mode, 'travelClass' => $leg->travelClass, 'trainNumber' => $leg->trainNumber, 'reference' => $leg->reference,
                     'bookingUrl' => '' !== $leg->bookingUrl, 'price' => $finance ? (float) $leg->price : null, 'already' => $this->hasLeg($target, $leg)];
             }
             if ($legs) {
@@ -957,7 +957,7 @@ class EventController extends ApiController
                     continue;
                 }
                 $copy = new Leg($target, $leg->day);
-                foreach (['origin', 'destination', 'depTime', 'arrTime', 'mode', 'travelClass', 'reference', 'bookedOn', 'note', 'bookingUrl'] as $f) {
+                foreach (['origin', 'destination', 'depTime', 'arrTime', 'mode', 'travelClass', 'trainNumber', 'reference', 'bookedOn', 'note', 'bookingUrl'] as $f) {
                     $copy->$f = $leg->$f;
                 }
                 $copy->direction = $direction;
@@ -1044,6 +1044,7 @@ class EventController extends ApiController
         $class = Input::str($d, 'travelClass', 1);
         $leg->travelClass = in_array($class, ['1', '2'], true) && $this->lists->hasClass($leg->mode) ? $class : '';
         $leg->reference = Input::str($d, 'reference', 60);
+        $leg->trainNumber = Input::str($d, 'trainNumber', 32);
         $leg->price = Input::decimal($d, 'price');
         $leg->bookedOn = Input::date($d, 'bookedOn');
         $leg->note = Input::str($d, 'note');

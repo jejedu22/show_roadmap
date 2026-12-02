@@ -44,7 +44,7 @@ class PersonExport
                 'jours' => $x->days->map(fn ($d) => ['jour' => $date($d->day), 'nuitee' => $d->night, 'repas' => $d->meals, 'petit_dejeuner' => $d->breakfast])->getValues(),
                 'trajets' => $x->legs->map(fn ($l) => ['sens' => 'return' === $l->direction ? 'retour' : 'aller', 'jour' => $date($l->day),
                     'de' => $l->origin, 'a' => $l->destination, 'depart' => $l->depTime, 'arrivee' => $l->arrTime, 'mode' => $l->mode,
-                    'classe' => $l->travelClass, 'reference' => $l->reference, 'lien_du_billet' => $l->bookingUrl, 'reserve_le' => $date($l->bookedOn),
+                    'classe' => $l->travelClass, 'numero_de_train' => $l->trainNumber, 'reference' => $l->reference, 'lien_du_billet' => $l->bookingUrl, 'reserve_le' => $date($l->bookedOn),
                     'note' => $l->note] + ($amounts ? ['prix' => (float) $l->price] : []))->getValues(),
                 'depenses_et_remboursements' => $amounts ? $x->expenses->map(fn ($e) => ['sens' => 'return' === $e->direction ? 'retour' : 'aller',
                     'jour' => $date($e->day), 'type' => $e->kind, 'montant' => (float) $e->amount, 'commentaire' => $e->comment])->getValues() : null,
