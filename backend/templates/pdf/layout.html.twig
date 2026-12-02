@@ -107,7 +107,7 @@
   <div class="kicker">{{ title }}</div>
   <h1>{{ ev.showTitle }}</h1>
   <div class="where">{{ ev.venue }}{% if ev.city %} · {{ ev.city }}{% endif %}</div>
-  <div class="chip">{{ ev.firstDate|fperiod(ev.lastDate) }}{% if ev.performances > 1 %} · {{ ev.performances }} représentations{% endif %}</div>
+  {% block hero_chip %}<div class="chip">{{ ev.firstDate|fperiod(ev.lastDate) }}{% if ev.performances > 1 %} · {{ ev.performances }} représentations{% endif %}</div>{% endblock %}
   {% block hero_extra %}{% endblock %}
 </div>
 

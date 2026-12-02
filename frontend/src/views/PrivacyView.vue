@@ -54,7 +54,6 @@ const contact = computed(() => legal.privacyEmail || legal.publisher.email)
         <li>L'hébergeur du site ({{ legal.host.name || '[non renseigné]' }}), en tant que sous-traitant technique.</li>
         <li v-if="session.passwordReset">Le prestataire d'envoi d'e-mails de l'éditeur, pour les messages de réinitialisation de mot de passe (votre adresse e-mail).</li>
         <li v-if="session.google">Google, si vous choisissez « Se connecter avec Google » : Google authentifie votre compte et ne transmet au site que votre adresse e-mail et votre nom. Cette connexion peut impliquer un transfert hors de l'Union européenne encadré par Google.</li>
-        <li>Orfeo, si la compagnie relie son compte : l'outil <b>lit</b> les dates et équipes de la compagnie dans Orfeo avec la clé d'API qu'elle fournit (stockée chiffrée) ; aucune donnée personnelle n'est envoyée à Orfeo.</li>
         <li>Open-Meteo, pour la météo de la feuille de route : le site lui envoie seulement le nom de la ville de la date, aucune donnée personnelle.</li>
         <li>Les horaires de train proviennent des données ouvertes de la SNCF, téléchargées sur le serveur : aucune donnée personnelle n'est transmise à la SNCF par le site.</li>
       </ul>

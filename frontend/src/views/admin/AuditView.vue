@@ -13,7 +13,7 @@ const ACTIONS = {
   'group.create': ['Groupe créé', 'info'], 'group.update': ['Groupe modifié', 'info'], 'group.delete': ['Groupe supprimé', 'bad'],
   'company.create': ['Compagnie créée', 'info'], 'company.delete': ['Compagnie supprimée', 'bad'],
   'settings.theme': ['Thème changé', 'info'], 'company.theme': ['Thème de compagnie', 'info'],
-  'company.logo': ['Logo ajouté', 'info'], 'company.logo_removed': ['Logo retiré', 'info'], 'lists.update': ['Liste modifiée', 'info'], 'company.rates': ['Tarifs par défaut modifiés', 'info'], 'company.rates_applied': ['Tarifs appliqués aux dates à venir', 'warn'], 'lodging_book.create': ['Carnet : hébergement ajouté', 'info'], 'lodging_book.update': ['Carnet : hébergement modifié', 'info'], 'lodging_book.delete': ['Carnet : hébergement retiré', 'info'],
+  'company.logo': ['Logo ajouté', 'info'], 'company.logo_removed': ['Logo retiré', 'info'], 'lists.update': ['Liste modifiée', 'info'], 'quote.create': ['Devis créé', 'info'], 'quote.status': ['Statut de devis', 'info'], 'quote.delete': ['Devis supprimé', 'warn'], 'quote.event': ['Date créée depuis un devis', 'ok'], 'company.rates': ['Tarifs par défaut modifiés', 'info'], 'company.rates_applied': ['Tarifs appliqués aux dates à venir', 'warn'], 'lodging_book.create': ['Carnet : hébergement ajouté', 'info'], 'lodging_book.update': ['Carnet : hébergement modifié', 'info'], 'lodging_book.delete': ['Carnet : hébergement retiré', 'info'],
   'event.cost_share': ['Lien des coûts créé', 'warn'], 'event.cost_unshare': ['Lien des coûts révoqué', 'info'],
 }
 async function load() { entries.value = await get(`/admin/audit?q=${encodeURIComponent(query.value)}`) }
