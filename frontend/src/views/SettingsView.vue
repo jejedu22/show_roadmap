@@ -1,7 +1,8 @@
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, can, get, put, del, upload, showError, toast, setCompany } from '../api.js'
+import { api, can, get, post, put, del, upload, showError, toast, setCompany } from '../api.js'
+import { todayIso } from '../format.js'
 import { themes } from '../theme.js'
 import ThemePicker from '../components/ThemePicker.vue'
 import Icon from '../components/Icon.vue'
@@ -16,7 +17,31 @@ watch(() => props.id, async (id) => {
   setCompany(Number(id))
   company.value = await get(`/companies/${id}`)
   Object.assign(form, { name: company.value.name, notes: company.value.notes })
+  fillRates()
 }, { immediate: true })
+
+// Tarifs par défaut des nouvelles dates ; « Appliquer aux dates à venir » les reporte sur les dates pas encore commencées
+const RATES = [['mealRate', 'Repas / personne / jour (€ HT)'], ['breakfastRate', 'Petit-déjeuner (€ HT)'], ['nightRate', 'Nuitée (€ HT, 0 = prise en charge)'],
+  ['truckRate', 'Camion (€ HT / km)'], ['vatRate', 'TVA (%)']]
+const rates = reactive({})
+const ratesBusy = ref(false)
+const fillRates = () => RATES.forEach(([k]) => { rates[k] = Number(company.value.defaultRates[k]).toFixed(2).replace('.', ',') })
+const upcoming = computed(() => (company.value?.events || []).filter((e) => e.status !== 'cancelled' && e.start >= todayIso()))
+async function saveRates() {
+  ratesBusy.value = true
+  try { company.value = await put(`/companies/${props.id}/rates`, rates); fillRates(); toast('Tarifs par défaut enregistrés') } catch (e) { showError(e) } finally { ratesBusy.value = false }
+}
+async function applyRates() {
+  const n = upcoming.value.length
+  if (!confirm(`Appliquer ces tarifs (repas, petit-déjeuner, nuitée, camion, TVA) aux ${n} date${n > 1 ? 's' : ''} à venir ? Leurs devis seront recalculés ; le cachet et les autres montants ne changent pas.`)) return
+  ratesBusy.value = true
+  try {
+    await put(`/companies/${props.id}/rates`, rates)
+    company.value = await post(`/companies/${props.id}/rates/apply`)
+    fillRates()
+    toast(`Tarifs appliqués à ${n} date${n > 1 ? 's' : ''} à venir`)
+  } catch (e) { showError(e) } finally { ratesBusy.value = false }
+}
 
 async function save() {
   try {
@@ -91,6 +116,17 @@ async function remove() {
         <label class="field wide">Notes<textarea v-model="form.notes" placeholder="Coordonnées administratives, licence, SIRET…" /></label>
       </div>
       <div class="actions" style="margin-top:16px"><button class="btn btn-primary">Enregistrer</button></div>
+    </fieldset></form>
+    <form class="card" @submit.prevent="saveRates"><fieldset :disabled="!can('company.manage', company.permissions) || ratesBusy" style="border:0;padding:0;margin:0">
+      <h2 style="margin-bottom:4px">Tarifs par défaut</h2>
+      <p class="muted small" style="margin:0 0 14px">Donnés à chaque nouvelle date (créée à la main, ou importée sans tarifs ; une date dupliquée garde ceux de l'originale), puis modifiables date par date dans l'onglet Devis.
+        Changer un tarif ici ne modifie pas les dates existantes, sauf avec « Appliquer aux dates à venir ».</p>
+      <div class="form-grid"><label v-for="[k, label] in RATES" :key="k" class="field">{{ label }}<input v-model="rates[k]" inputmode="decimal" required></label></div>
+      <div class="actions" style="margin-top:16px">
+        <button class="btn btn-primary">Enregistrer</button>
+        <button v-if="can('finance.edit', company.permissions)" type="button" class="btn" :disabled="!upcoming.length" @click="applyRates">
+          Appliquer aux dates à venir{{ upcoming.length ? ` (${upcoming.length})` : '' }}</button>
+      </div>
     </fieldset></form>
     <section class="card">
       <h2 style="margin-bottom:4px">Logo</h2>

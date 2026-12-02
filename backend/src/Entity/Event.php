@@ -119,7 +119,7 @@ class Event
 
     // Tarifs et montants du devis (HT)
     #[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2)]
-    public string $mealRate = '20.70';
+    public string $mealRate = '21.40';
 
     #[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2)]
     public string $breakfastRate = '7.00';
@@ -201,6 +201,10 @@ class Event
         $this->sections = new ArrayCollection();
         $this->schedule = new ArrayCollection();
         $this->invitations = new ArrayCollection();
+        // Tarifs par défaut de la compagnie (Paramètres) ; un import ou une copie les remplace ensuite
+        foreach (Company::RATES as $f) {
+            $this->$f = $show->company->$f;
+        }
     }
 
     /** Début de la présence de l'équipe (arrivées incluses). */

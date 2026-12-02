@@ -110,6 +110,7 @@ class Presenter
         return [
             'id' => $c->id, 'name' => $c->name, 'notes' => $c->notes, 'permissions' => $perms,
             'orfeo' => ['connected' => null !== $c->orfeoToken, 'organization' => $c->orfeoOrganization], 'theme' => $c->theme,
+            'defaultRates' => array_combine(Company::RATES, array_map(fn ($f) => (float) $c->$f, Company::RATES)),
             'logo' => CompanyLogos::url($c),
             'shows' => $c->shows->map(fn ($s) => ['id' => $s->id, 'title' => $s->title, 'description' => $s->description,
                 'eventCount' => $s->events->count(), 'defaultPersonIds' => $s->defaultPeople->map(fn ($p) => $p->id)->getValues()])->getValues(),

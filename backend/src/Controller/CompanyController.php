@@ -70,6 +70,45 @@ class CompanyController extends ApiController
         return $this->savedCompany($company);
     }
 
+    /** Tarifs par défaut des nouvelles dates (repas, petit-déjeuner, nuitée, camion, TVA). */
+    #[Route('/api/companies/{id<\d+>}/rates', methods: ['PUT'])]
+    public function rates(int $id, Request $request): JsonResponse
+    {
+        $company = $this->company($id, 'company.manage');
+        $d = $this->body($request);
+        foreach (Company::RATES as $f) {
+            $v = Input::float($d, $f);
+            if ($v < 0 || ('vatRate' === $f ? $v > 100 : $v > 100000)) {
+                throw new BadRequestHttpException('Tarif invalide.');
+            }
+            $company->$f = number_format($v, 2, '.', '');
+        }
+        $this->audit->log('company.rates', $company->name, array_combine(Company::RATES, array_map(fn ($f) => $company->$f, Company::RATES)));
+
+        return $this->savedCompany($company);
+    }
+
+    /** Applique les tarifs par défaut aux dates à venir (non commencées, non annulées) ; demande aussi « Modifier le devis ». */
+    #[Route('/api/companies/{id<\d+>}/rates/apply', methods: ['POST'])]
+    public function applyRates(int $id, Planning $planning): JsonResponse
+    {
+        $company = $this->company($id, 'company.manage');
+        $this->authz->company($this->me(), $company, 'finance.edit');
+        $today = new \DateTimeImmutable('today', new \DateTimeZone('Europe/Paris'));
+        $n = 0;
+        foreach ($planning->companyEvents($company) as $e) {
+            if ($e->start() >= $today) {
+                foreach (Company::RATES as $f) {
+                    $e->$f = $company->$f;
+                }
+                ++$n;
+            }
+        }
+        $this->audit->log('company.rates_applied', $company->name, ['dates' => $n]);
+
+        return $this->savedCompany($company);
+    }
+
     /** Thème de couleurs de la compagnie (écrans, PDF, exports Excel) ; « » ou null = thème par défaut. */
     #[Route('/api/companies/{id<\d+>}/theme', methods: ['PUT'])]
     public function theme(int $id, Request $request): JsonResponse
