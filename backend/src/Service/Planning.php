@@ -55,7 +55,7 @@ class Planning
      * Nuitées, repas et petits-déjeuners d'un participant, d'après ses voyages :
      * - arrivée : celle du dernier trajet aller ; arrivée après 12h00 → dîner seulement, sinon déjeuner et dîner ;
      * - départ : celui du premier trajet retour ; départ après 12h00 → déjeuner, sinon aucun repas ce jour-là ;
-     * - nuitées de la nuit d'arrivée à la veille du départ ; petit-déjeuner chaque matin après une nuitée.
+     * - nuitées de la nuit d'arrivée à la veille du départ ; petits-déjeuners à 0 (à saisir s'ils sont dus).
      * Sans trajet (ou sans horaire), les dates de la fiche : arrivée technique / artistique, départ.
      * La grille du participant doit être vide (pour réinitialiser : vider, flush, puis appeler).
      */
@@ -73,7 +73,7 @@ class Planning
                 $d == $departure => $departureLunch ? 1 : 0,
                 default => 2,
             };
-            $part->days->add(new Day($part, $d, $d < $departure ? 1 : 0, $meals, $d == $arrival ? 0 : 1));
+            $part->days->add(new Day($part, $d, $d < $departure ? 1 : 0, $meals, 0)); // petits-déjeuners : 0 par défaut, à saisir
         }
     }
 
