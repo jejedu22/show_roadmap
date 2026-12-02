@@ -61,6 +61,82 @@ class Quotes
         return array_values($all)[0] ?? null;
     }
 
+    /**
+     * Nouveau devis à partir d'un devis existant : même contenu (spectacle, organisateur, lieu, représentations, défraiements,
+     * déplacements, mentions), sans les dates (jours à re-dater), avec les tarifs actuels de la compagnie et un nouveau numéro.
+     */
+    public function basedOnQuote(Quote $src): Quote
+    {
+        $q = new Quote($src->company);
+        foreach (['show', 'organizer', 'venue', 'city', 'performances', 'travel', 'notes'] as $f) {
+            $q->$f = $src->$f;
+        }
+        $q->days = array_map(fn ($d) => ['day' => null] + $d, $src->days);
+        $q->number = $this->nextNumber($src->company, $q->issuedOn);
+
+        return $q;
+    }
+
+    /**
+     * Nouveau devis à partir d'une date passée (y compris celles venues des anciens devis importés) : spectacle, lieu,
+     * organisateur et déplacements de son devis initial (sinon le réalisé), cachet, et défraiements jour par jour d'après
+     * la présence de l'équipe (J-2…, J Représentation…, Départ) ; sans dates, aux tarifs actuels de la compagnie.
+     */
+    public function basedOnEvent(Event $ev): Quote
+    {
+        $c = $ev->show->company;
+        $q = new Quote($c);
+        [$q->show, $q->venue, $q->city] = [$ev->show, $ev->venue, $ev->city];
+        $d = (array) $ev->signedQuoteDetail;
+        $q->organizer = (string) ($d['organizer'] ?? '');
+        $q->performances = [['label' => 'Représentation', 'count' => $ev->performances, 'tariff' => 'TP', 'amount' => round((float) $ev->fee, 2)]];
+
+        $first = $ev->firstDate->format('Y-m-d');
+        $last = $ev->lastDate->format('Y-m-d');
+        foreach ($ev->spanDates() as $day) {
+            $iso = $day->format('Y-m-d');
+            [$people, $lunches, $dinners, $nights] = [0, 0, 0, 0];
+            foreach ($ev->participations as $p) {
+                $x = $p->day($day);
+                if (!$x || !($x->night || $x->meals)) {
+                    continue;
+                }
+                ++$people;
+                $nights += $p->selfLodged ? 0 : $x->night;
+                if ($x->meals >= 2) {
+                    [$lunches, $dinners] = [$lunches + 1, $dinners + 1];
+                } elseif (1 === $x->meals) {
+                    $iso > $last ? ++$lunches : ++$dinners; // jour du départ : déjeuner ; arrivée ou représentation : dîner
+                }
+            }
+            if (!$people) {
+                continue;
+            }
+            // Intitulés relatifs à la première représentation (« Dater les jours » les relit) : J-2 Arrivée, J Représentation, J+1, J+2 Départ
+            $gap = (int) $day->diff($ev->firstDate)->days;
+            $label = match (true) {
+                $iso < $first => 'J-'.$gap.' Arrivée',
+                $iso === $first => 'J Représentation',
+                $iso <= $last => 'J+'.$gap,
+                default => 'J+'.$gap.' Départ',
+            };
+            $q->days[] = ['label' => $label, 'day' => null, 'people' => $people, 'lunches' => $lunches, 'dinners' => $dinners, 'nights' => $nights];
+        }
+
+        if (!empty($d['lines']) || !empty($d['decor'])) {
+            $q->travel = array_map(fn ($l) => ['label' => (string) $l['label'], 'detail' => (string) $l['detail'], 'amount' => (float) $l['amount']], (array) ($d['lines'] ?? []));
+            !empty($d['decor']) && $q->travel[] = ['label' => 'Transport décor', 'detail' => '', 'amount' => (float) $d['decor']];
+        } else {
+            $real = (new QuoteCalculator())->compute($ev);
+            $team = count($ev->participations);
+            $real['teamTransport'] > 0 && $q->travel[] = ['label' => $team.' personne'.($team > 1 ? 's' : ''), 'detail' => 'd\'après le réalisé de la date', 'amount' => $real['teamTransport']];
+            $real['truckKm'] > 0 && $q->travel[] = ['label' => 'Transport décor', 'detail' => $real['truckKm'].' km', 'amount' => round($real['truckKm'] * (float) $ev->truckRate, 2)];
+        }
+        $q->number = $this->nextNumber($c, $q->issuedOn);
+
+        return $q;
+    }
+
     public function present(Quote $q): array
     {
         $iso = fn (?\DateTimeImmutable $d) => $d?->format('Y-m-d');

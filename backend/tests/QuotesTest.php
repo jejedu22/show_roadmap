@@ -90,4 +90,37 @@ class QuotesTest extends ApiTestCase
         $this->call('DELETE', "/api/quotes/{$q2['id']}");
         self::assertSame(200, $this->code());
     }
+
+    /** Nouveau devis à partir d'un ancien devis ou d'une date passée : contenu repris, sans dates, aux tarifs actuels. */
+    public function testBasedOnOld(): void
+    {
+        $this->login();
+        [$cid, [$a]] = $this->buildCompany();
+        $yy = date('y');
+        $old = $this->call('POST', "/api/companies/$cid/quotes", ['showId' => $a]);
+        $this->call('PUT', "/api/quotes/{$old['id']}", ['showId' => $a, 'organizer' => 'Théâtre', 'venue' => 'Le Quai', 'city' => 'Angers', 'firstDate' => '2026-05-27',
+            'performances' => [['label' => 'TP', 'count' => 1, 'tariff' => 'TP', 'amount' => 5000]], 'travel' => [['label' => '6 personnes', 'detail' => 'SNCF', 'amount' => 900]],
+            'days' => [['label' => 'J-1 Arrivée', 'day' => '2026-05-26', 'people' => 6, 'lunches' => 0, 'dinners' => 6, 'nights' => 6]], 'mealRate' => '20.70', 'nightRate' => '0', 'vatRate' => '5.5']);
+        $this->call('PUT', "/api/companies/$cid/rates", ['mealRate' => '21.40', 'breakfastRate' => '7', 'nightRate' => '0', 'truckRate' => '1.1', 'vatRate' => '5.5']);
+
+        $q = $this->call('POST', "/api/companies/$cid/quotes", ['fromQuoteId' => $old['id']]);
+        self::assertSame(["$yy-02", 'Théâtre', 'Le Quai', null, null, 21.4], [$q['number'], $q['organizer'], $q['venue'], $q['firstDate'], $q['days'][0]['day'], $q['mealRate']]);
+        self::assertEquals([5000, 900, 6], [$q['totals']['cession'], $q['totals']['travel'], $q['days'][0]['dinners']]);
+
+        // À partir d'une date : cachet, défraiements d'après la présence de l'équipe, déplacements du devis initial
+        $ev = $this->call('POST', "/api/shows/$a/events", ['venue' => 'Salle', 'city' => 'Lyon', 'firstDate' => '2026-03-12', 'lastDate' => '2026-03-13']);
+        $id = $ev['id'];
+        $this->call('PUT', "/api/events/$id", ['performances' => 2, 'techArrival' => '2026-03-11', 'departure' => '2026-03-14'] + $ev);
+        $ev = $this->call('POST', "/api/events/$id/participations", ['personIds' => array_column($ev['availablePeople'], 'id')]);
+        $this->call('PUT', "/api/events/$id/rates", ['fee' => '9000'] + $ev['rates']);
+        $this->call('PUT', "/api/events/$id/signed-quote", ['number' => 'X1', 'organizer' => 'Ville de Lyon', 'lines' => [['label' => '2 personnes', 'detail' => 'SNCF', 'amount' => '400']], 'decor' => '300']);
+        self::assertContains($id, array_column($this->call('GET', "/api/companies/$cid/quote-sources")['events'], 'id'));
+        $q = $this->call('POST', "/api/companies/$cid/quotes", ['fromEventId' => $id]);
+        self::assertSame(['Salle', 'Lyon', 'Ville de Lyon', null], [$q['venue'], $q['city'], $q['organizer'], $q['firstDate']]);
+        self::assertEquals([9000, 2, 700], [$q['totals']['cession'], $q['totals']['performancesCount'], $q['totals']['travel']]);
+        self::assertSame(['2 personnes', 'Transport décor'], array_column($q['travel'], 'label'));
+        self::assertNotEmpty($q['days']);
+        self::assertStringStartsWith('J', $q['days'][0]['label']);
+        self::assertSame(2, max(array_column($q['days'], 'people')));
+    }
 }

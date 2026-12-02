@@ -39,6 +39,21 @@ class QuoteController extends ApiController
     {
         $c = $this->company($id, 'finance.edit');
         $d = $this->body($request);
+        // À partir d'un ancien devis ou d'une date passée
+        if ($from = (int) ($d['fromQuoteId'] ?? 0)) {
+            $src = $this->quote($from, 'finance.view');
+            if ($src->company !== $c) {
+                throw new NotFoundHttpException('Devis introuvable');
+            }
+            return $this->saveNew($quotes->basedOnQuote($src), 'à partir de '.$src->number, $quotes);
+        }
+        if ($from = (int) ($d['fromEventId'] ?? 0)) {
+            $ev = $this->authz->event($this->me(), $this->em->find(\App\Entity\Event::class, $from), 'finance.view');
+            if ($ev->show->company !== $c) {
+                throw new NotFoundHttpException('Date introuvable');
+            }
+            return $this->saveNew($quotes->basedOnEvent($ev), 'à partir de la date '.$ev->venue.' ('.$ev->firstDate->format('d/m/Y').')', $quotes);
+        }
         $q = new Quote($c);
         $q->show = $this->findShow($c, (int) ($d['showId'] ?? 0)) ?? $c->shows->first() ?: null;
         $q->number = $quotes->nextNumber($c, $q->issuedOn);
@@ -49,6 +64,32 @@ class QuoteController extends ApiController
         $this->em->persist($q);
         $this->em->flush();
         $this->audit->log('quote.create', $q->number.' — '.($q->show?->title ?? ''), flush: true);
+
+        return $this->json($quotes->present($q));
+    }
+
+    /** Modèles possibles d'un nouveau devis : les devis de la compagnie et ses dates (non annulées) avec un cachet ou un devis initial. */
+    #[Route('/api/companies/{id<\d+>}/quote-sources', methods: ['GET'])]
+    public function sources(int $id, Quotes $quotes, Planning $planning): JsonResponse
+    {
+        $c = $this->company($id, 'finance.edit');
+        $events = array_filter($planning->companyEvents($c), fn ($e) => (float) $e->fee > 0 || null !== $e->signedQuoteNumber || $e->signedQuoteDetail);
+        usort($events, fn ($a, $b) => $b->firstDate <=> $a->firstDate);
+
+        return $this->json([
+            'quotes' => array_map(fn ($q) => ['id' => $q->id, 'number' => $q->number, 'showTitle' => $q->show?->title ?? '', 'city' => $q->city, 'venue' => $q->venue,
+                'periodLabel' => Quotes::periodLabel($q), 'totalHt' => Quotes::totals($q)['totalHt']],
+                $this->em->getRepository(Quote::class)->findBy(['company' => $c], ['issuedOn' => 'DESC', 'id' => 'DESC'])),
+            'events' => array_values(array_map(fn ($e) => ['id' => $e->id, 'showTitle' => $e->show->title, 'venue' => $e->venue, 'city' => $e->city,
+                'firstDate' => $e->firstDate->format('Y-m-d'), 'fee' => (float) $e->fee, 'signedNumber' => $e->signedQuoteNumber], $events)),
+        ]);
+    }
+
+    private function saveNew(Quote $q, string $origin, Quotes $quotes): JsonResponse
+    {
+        $this->em->persist($q);
+        $this->em->flush();
+        $this->audit->log('quote.create', $q->number.' — '.($q->show?->title ?? '').' ('.$origin.')', flush: true);
 
         return $this->json($quotes->present($q));
     }
