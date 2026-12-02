@@ -25,6 +25,7 @@ watch(() => [inCompany.value && session.user ? current.value?.theme : null, them
   ([key]) => applyThemeKey(key), { immediate: true })
 const cid = computed(() => current.value?.id)
 const NAV = computed(() => [['', 'Tableau de bord', 'dashboard'], ['/calendar', 'Calendrier', 'calendar'], ['/shows', 'Spectacles', 'shows'],
+  ...(can('finance.view', current.value?.permissions) ? [['/cessions', 'Cessions', 'euro']] : []),
   ['/people', 'Annuaire', 'people'],
   ...(can('events.edit', current.value?.permissions) && can('people.edit', current.value?.permissions) ? [['/import', 'Importer des devis', 'upload']] : []),
   ...(can('company.manage', current.value?.permissions) || can('companies.delete') ? [['/settings', 'Paramètres', 'settings']] : [])])

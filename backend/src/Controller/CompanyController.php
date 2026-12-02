@@ -9,11 +9,13 @@ use App\Entity\Participation;
 use App\Entity\Show;
 use App\Entity\Group;
 use App\Security\Permissions;
+use App\Service\Cessions;
 use App\Service\CompanyLogos;
 use App\Service\Planning;
 use App\Service\Input;
 use App\Service\PersonExport;
 use App\Service\Themes;
+use App\Service\XlsxExporter;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -103,6 +105,43 @@ class CompanyController extends ApiController
     }
 
     // ---- Spectacles ----
+
+    /** Suivi des cessions : dates non annulées de la compagnie avec leur cachet (droit « Voir les montants »). */
+    #[Route('/api/companies/{id<\d+>}/cessions', methods: ['GET'])]
+    public function cessions(int $id, Cessions $cessions): JsonResponse
+    {
+        $c = $this->authz->company($this->me(), $this->em->find(Company::class, $id), 'finance.view');
+
+        return $this->json(['rows' => $cessions->rows($c),
+            'shows' => array_values(array_map(fn ($s) => ['id' => $s->id, 'title' => $s->title], $c->shows->toArray()))]);
+    }
+
+    /** Export Excel des cessions : ?year=2026, show (un spectacle, sinon tous), options=0 (sans les options), ttc=1. */
+    #[Route('/api/companies/{id<\d+>}/cessions.xlsx', methods: ['GET'])]
+    public function exportCessions(int $id, Request $request, Cessions $cessions, XlsxExporter $exporter): Response
+    {
+        $c = $this->authz->company($this->me(), $this->em->find(Company::class, $id), 'finance.view');
+        $show = (int) $request->query->get('show', 0);
+        $withOptions = '0' !== $request->query->get('options', '1');
+        $year = (int) $request->query->get('year', date('Y'));
+        $year = $year >= 1990 && $year <= 2100 ? $year : (int) date('Y');
+        $rows = array_values(array_filter($cessions->rows($c), fn ($r) => (!$show || $r['showId'] === $show) && ($withOptions || 'option' !== $r['status'])));
+        $shows = [];
+        foreach ($c->shows as $s) {
+            if (!$show || $s->id === $show) {
+                $shows[$s->id] = $s->title;
+            }
+        }
+        if (!$shows) {
+            throw new NotFoundHttpException('Spectacle introuvable');
+        }
+        $name = XlsxExporter::cessionsFilename($c, $year);
+
+        return new Response($exporter->exportCessions($c, $rows, $shows, $year, '1' === $request->query->get('ttc')), 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $name, preg_replace('/[^\x20-\x7E]/', '', $name) ?: 'cessions.xlsx'),
+        ]);
+    }
 
     #[Route('/api/companies/{id<\d+>}/shows', methods: ['POST'])]
     public function createShow(int $id, Request $request): JsonResponse

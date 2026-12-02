@@ -17,6 +17,7 @@ const routes = [
   { path: '/companies/:id', component: () => import('./views/DashboardView.vue'), props: true },
   { path: '/companies/:id/calendar', component: () => import('./views/CalendarView.vue'), props: true },
   { path: '/companies/:id/shows', component: () => import('./views/ShowsView.vue'), props: true },
+  { path: '/companies/:id/cessions', component: () => import('./views/CessionsView.vue'), props: true },
   { path: '/companies/:id/people', component: () => import('./views/PeopleView.vue'), props: true },
   { path: '/companies/:id/import', component: () => import('./views/ImportView.vue'), props: true },
   { path: '/companies/:id/settings', component: () => import('./views/SettingsView.vue'), props: true },
