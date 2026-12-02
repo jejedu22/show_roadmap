@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue'
 import { put, showError, toast } from '../../api.js'
 import { loadLists, setLists } from '../../lists.js'
 import Icon from '../../components/Icon.vue'
+import LodgingBookCard from '../../components/LodgingBookCard.vue'
 
 /** Listes déroulantes de l'application : fonctions des personnes, intitulés du planning sur place, modes de transport et types de dépense des voyages. */
 const LISTS = [
@@ -94,6 +95,7 @@ async function save(kind) {
       </div>
     </section>
   </div>
+  <LodgingBookCard />
 </template>
 
 <style scoped>

@@ -39,7 +39,7 @@ class PersonExport
                 'role' => $x->role, 'ville_de_depart' => $x->departureCity, 'chambre' => Participation::ROOM_TYPES[$x->roomType] ?? $x->roomType,
                 'chambre_partagee_avec' => null === $x->roomGroup ? [] : array_values(array_map(fn ($o) => $o->person->fullName(),
                     array_filter($x->event->participations->toArray(), fn ($o) => $o !== $x && $o->roomGroup === $x->roomGroup))),
-                'hebergement' => $x->lodging ? ['nom' => $x->lodging->name, 'adresse' => $x->lodging->address] : null,
+                'hebergement' => $x->lodging ? ['nom' => $x->lodging->name, 'adresse' => $x->lodging->address] : ($x->selfLodged ? ['autonome' => true, 'precision' => $x->lodgingNote] : null),
                 'note' => $x->note,
                 'jours' => $x->days->map(fn ($d) => ['jour' => $date($d->day), 'nuitee' => $d->night, 'repas' => $d->meals, 'petit_dejeuner' => $d->breakfast])->getValues(),
                 'trajets' => $x->legs->map(fn ($l) => ['sens' => 'return' === $l->direction ? 'retour' : 'aller', 'jour' => $date($l->day),

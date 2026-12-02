@@ -1,6 +1,8 @@
 {% extends 'pdf/layout.html.twig' %}
 {# Une ligne par chambre : une chambre partagée (double, twin, appartement) réunit ses occupants #}
 {% block body %}
+  {% set lodged = ev.participations|filter(p => not p.selfLodged) %}
+  {% set autonomous = ev.participations|filter(p => p.selfLodged) %}
   <table class="grid rooming">
     <thead><tr><th>Occupant(s)</th><th>Fonction</th><th>Chambre</th><th>Hébergement</th>{% for d in ev.dates %}<th class="c">{{ d|ddmm }}</th>{% endfor %}<th class="c">Nuits</th></tr></thead>
     <tbody>
@@ -18,13 +20,22 @@
     </tbody>
     <tfoot>
       <tr><td colspan="4">Personnes logées</td>
-        {% for d in ev.dates %}<td class="c">{{ ev.participations|reduce((s, p) => s + (p.days[d].night ?? 0), 0) }}</td>{% endfor %}
-        <td class="c">{{ ev.participations|reduce((s, p) => s + (p.days|reduce((t, x) => t + x.night, 0)), 0) }}</td></tr>
+        {% for d in ev.dates %}<td class="c">{{ lodged|reduce((s, p) => s + (p.days[d].night ?? 0), 0) }}</td>{% endfor %}
+        <td class="c">{{ lodged|reduce((s, p) => s + (p.days|reduce((t, x) => t + x.night, 0)), 0) }}</td></tr>
       <tr><td colspan="4">Chambres (nuitées prises en charge par l'organisateur)</td>
         {% for d in ev.dates %}<td class="c">{{ rooms|filter(r => r.nights[d])|length }}</td>{% endfor %}
         <td class="c">{{ ev.quote.nightsCount ?? rooms|reduce((s, r) => s + r.total, 0) }}</td></tr>
     </tfoot>
   </table>
+  {% if autonomous|length %}
+    <div class="keep" style="margin-top:10pt">
+      <div class="sec"><span class="dot coral"></span>Autonomes (hébergement non pris en charge)</div>
+      <table class="grid">
+        <thead><tr><th style="width:34%">Nom</th><th style="width:26%">Fonction</th><th>Précision</th></tr></thead>
+        <tbody>{% for p in autonomous %}<tr><td><b>{{ p.person.fullName }}</b></td><td>{{ p.role }}</td><td>{{ p.lodgingNote }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  {% endif %}
   <style>
     table.rooming .warn { margin-top: 2pt; color: {{ theme.coralDark }}; font-size: 7.5pt; font-weight: bold; }
     table.rooming tfoot tr + tr td { border-top: .6pt solid {{ theme.ink }}; }

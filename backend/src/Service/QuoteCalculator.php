@@ -15,7 +15,7 @@ class QuoteCalculator
             foreach ($p->days as $d) {
                 $meals += $d->meals;
                 $bf += $d->breakfast;
-                $nights += $d->night;
+                $nights += $p->selfLodged ? 0 : $d->night; // autonome : nuits non prises en charge
             }
             foreach ($p->legs as $l) {
                 $tickets += (float) $l->price;
@@ -87,7 +87,7 @@ class QuoteCalculator
             foreach ($p->days as $d) {
                 $meals += $d->meals;
                 $bf += $d->breakfast;
-                $nights += $d->night;
+                $nights += $p->selfLodged ? 0 : $d->night; // autonome : nuits non prises en charge
             }
             $out = $ret = 0.0;
             foreach ($p->legs as $l) {

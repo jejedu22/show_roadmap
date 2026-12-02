@@ -166,7 +166,7 @@ class Presenter
             'participations' => $e->participations->map(fn ($p) => [
                 'id' => $p->id, 'person' => $this->personFor($p->person, $perms), 'role' => $p->role, 'roomType' => $p->roomType, 'roomWith' => null === $p->roomGroup ? [] : array_values(array_map(fn ($o) => $o->id,
                     array_filter($e->participations->toArray(), fn ($o) => $o !== $p && $o->roomGroup === $p->roomGroup))),
-                'departureCity' => $p->departureCity, 'lodgingId' => $p->lodging?->id, 'note' => $p->note,
+                'departureCity' => $p->departureCity, 'lodgingId' => $p->lodging?->id, 'selfLodged' => $p->selfLodged, 'lodgingNote' => $p->lodgingNote, 'note' => $p->note,
                 'days' => array_combine(
                     $p->days->map(fn ($d) => $d->day->format('Y-m-d'))->getValues(),
                     $p->days->map(fn ($d) => ['night' => $d->night, 'meals' => $d->meals, 'breakfast' => $d->breakfast])->getValues(),

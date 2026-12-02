@@ -8,6 +8,7 @@ use App\Entity\ExtraCost;
 use App\Entity\Leg;
 use App\Entity\Invitation;
 use App\Entity\Lodging;
+use App\Entity\LodgingBook;
 use App\Entity\Participation;
 use App\Entity\Person;
 use App\Entity\RoadmapSection;
@@ -103,7 +104,7 @@ class EventController extends ApiController
         $copies = [];
         foreach ($ev->participations as $p) {
             $copy = new Participation($new, $p->person);
-            [$copy->role, $copy->roomType, $copy->departureCity] = [$p->role, $p->roomType, $p->departureCity];
+            [$copy->role, $copy->roomType, $copy->departureCity, $copy->selfLodged, $copy->lodgingNote] = [$p->role, $p->roomType, $p->departureCity, $p->selfLodged, $p->lodgingNote];
             $new->participations->add($copy);
             $planning->fillDefaultDays($copy);
             $copies[spl_object_id($p)] = $copy;
@@ -173,12 +174,35 @@ class EventController extends ApiController
             $p->roomType = isset(Participation::ROOM_TYPES[$type]) ? $type : 'single';
             $p->departureCity = Input::str($d, 'departureCity', 120);
             $p->note = Input::str($d, 'note');
-            $lid = Input::int($d, 'lodgingId');
-            $p->lodging = $ev->lodgings->findFirst(fn ($k, $l) => $l->id === $lid);
+            // Hébergement : un de la date, « self » (autonome), ou « book:ID » (carnet : copié dans la date au premier choix)
+            $choice = trim((string) ($d['lodgingId'] ?? ''));
+            $p->selfLodged = 'self' === $choice;
+            $p->lodgingNote = $p->selfLodged ? Input::str($d, 'lodgingNote', 120) : '';
+            $p->lodging = match (true) {
+                $p->selfLodged => null,
+                str_starts_with($choice, 'book:') => $this->lodgingFromBook($ev, (int) substr($choice, 5)),
+                default => $ev->lodgings->findFirst(fn ($k, $l) => $l->id === (int) $choice),
+            };
         }
         $this->pairRooms($ev, $rows);
 
         return $this->savedEvent($ev);
+    }
+
+    /** Hébergement du carnet pour une date : celui de la date qui porte le même nom, sinon une copie ajoutée à la date. */
+    private function lodgingFromBook(Event $ev, int $bookId): Lodging
+    {
+        $b = $this->em->find(LodgingBook::class, $bookId) ?? throw new BadRequestHttpException('Hébergement du carnet introuvable');
+        $same = $ev->lodgings->findFirst(fn ($k, $l) => Sheet::norm($l->name) === Sheet::norm($b->name));
+        if ($same) {
+            return $same;
+        }
+        $l = new Lodging($ev);
+        [$l->name, $l->address, $l->phone, $l->website, $l->details] = [$b->name, trim($b->address.($b->city && !str_contains(Sheet::norm($b->address), Sheet::norm($b->city)) ? ', '.$b->city : ''), ', '), $b->phone, $b->website, $b->details];
+        $ev->lodgings->add($l);
+        $this->em->persist($l);
+
+        return $l;
     }
 
     /**
@@ -195,7 +219,8 @@ class EventController extends ApiController
         $find = function (int $x) use (&$parent, &$find): int {
             return $parent[$x] === $x ? $x : ($parent[$x] = $find($parent[$x]));
         };
-        $shared = fn ($p) => array_key_exists($p->roomType, Participation::SHARED_ROOMS);
+        // Une personne autonome pour l'hébergement n'a pas de chambre : jamais partagée
+        $shared = fn ($p) => !$p->selfLodged && array_key_exists($p->roomType, Participation::SHARED_ROOMS);
         // Liens : ceux des lignes envoyées, ou, pour les autres personnes, leur chambre actuelle
         $order = [];
         foreach ($ev->participations as $p) {
