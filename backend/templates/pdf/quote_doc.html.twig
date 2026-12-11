@@ -1,63 +1,146 @@
-{% extends 'pdf/layout.html.twig' %}
-{# Devis rédigé : représentations, défraiements par jour, déplacements, totaux ; bon pour accord #}
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>{{ title }} — {{ q.showTitle }}</title>
+{# Devis rédigé : mise en page sobre (noir et gris, filets fins), à envoyer à l'organisateur #}
 {% set t = q.totals %}
-{% block hero_chip %}<div class="chip">{{ q.periodLabel ?: 'Période à déterminer' }}{% if t.performancesCount %} · {{ t.performancesCount }} représentation{{ t.performancesCount > 1 ? 's' }}{% endif %}</div>{% endblock %}
-{% block body %}
-  <table class="meta">
-    <tr><td class="k">Devis n°</td><td><b>{{ q.number }}</b> · fourni le {{ q.issuedOn|date('d/m/Y') }}{% if q.validUntil %} · valable jusqu'au {{ q.validUntil|date('d/m/Y') }}{% endif %}</td></tr>
-    {% if q.organizer %}<tr><td class="k">Organisateur</td><td class="pre">{{ q.organizer }}</td></tr>{% endif %}
-    {% if q.venue or q.city %}<tr><td class="k">Lieu</td><td>{{ [q.venue, q.city]|filter(x => x)|join(', ') }}</td></tr>{% endif %}
-    <tr><td class="k">Période</td><td>{{ q.periodLabel ?: 'à déterminer' }}</td></tr>
-  </table>
+<style>
+  @page { margin: 13mm 15mm 16mm 15mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 8.4pt; color: #1a1a1a; line-height: 1.3; }
+  #foot { position: fixed; bottom: -11mm; left: 0; right: 0; font-size: 7pt; color: #777; border-top: .5pt solid #ccc; padding-top: 3pt; }
 
-  <div class="keep"><div class="sec"><span class="dot violet"></span>Représentations</div>
-  <table class="grid">
-    <thead><tr><th>Intitulé</th><th class="c" style="width:12%">Nombre</th><th style="width:16%">Tarif</th><th class="r" style="width:20%">Montant HT</th></tr></thead>
-    <tbody>{% for l in q.performances %}<tr><td>{{ l.label }}</td><td class="c">{{ l.count }}</td><td>{{ l.tariff }}</td><td class="r">{{ l.amount|money }}</td></tr>{% endfor %}</tbody>
-    <tfoot><tr><td colspan="3">Total cession</td><td class="r">{{ t.cession|money }}</td></tr></tfoot>
-  </table></div>
+  table.head { width: 100%; border-collapse: collapse; margin-bottom: 11pt; }
+  table.head td { vertical-align: top; padding: 0; }
+  .company { font-size: 11pt; font-weight: bold; }
+  .company-notes { margin-top: 3pt; font-size: 7.5pt; color: #555; white-space: pre-wrap; }
+  .doc { text-align: right; }
+  .doc h1 { margin: 0; font-size: 20pt; letter-spacing: 3pt; font-weight: bold; }
+  .doc .no { margin-top: 2pt; font-size: 10pt; font-weight: bold; }
+  .doc .dates { margin-top: 3pt; color: #555; }
 
-  {% if q.days|length %}
-  <div class="keep"><div class="sec"><span class="dot sun"></span>Défraiements (1)</div>
-  <table class="grid">
-    <thead><tr><th>Jour</th><th style="width:15%">Date</th><th class="c" style="width:11%">Personnes</th>
-      <th class="c" style="width:12%">Repas midi<br>{{ q.mealRate|money }}</th><th class="c" style="width:12%">Repas soir<br>{{ q.mealRate|money }}</th>
-      <th class="c" style="width:13%">Hôtel + pdéj.<br>{{ q.nightRate > 0 ? q.nightRate|money : 'PEC' }}</th></tr></thead>
-    <tbody>{% for d in q.days %}<tr><td>{{ d.label }}</td><td>{{ d.day ? d.day|fdayshort : '' }}</td><td class="c">{{ d.people }}</td>
-      <td class="c">{{ d.lunches }}</td><td class="c">{{ d.dinners }}</td><td class="c">{{ d.nights }}</td></tr>{% endfor %}</tbody>
-    <tfoot>
-      <tr><td colspan="3">Totaux · {{ t.meals }} repas</td><td class="c">{{ t.lunches }}</td><td class="c">{{ t.dinners }}</td><td class="c">{{ t.nights }}</td></tr>
-      <tr><td colspan="5">Total défraiements</td><td class="r">{{ t.allowances|money }}</td></tr>
-    </tfoot>
-  </table></div>
-  {% endif %}
+  table.parties { width: 100%; border-collapse: collapse; margin-bottom: 4pt; }
+  table.parties td { vertical-align: top; width: 50%; padding: 0; }
+  table.parties td.to { padding-left: 14pt; }
+  .label { font-size: 7pt; text-transform: uppercase; letter-spacing: .8pt; color: #777; margin-bottom: 3pt; }
+  .box { border: .6pt solid #bbb; padding: 6pt 8pt; min-height: 46pt; }
+  .show { font-size: 11pt; font-weight: bold; margin-bottom: 3pt; }
+  table.kv { border-collapse: collapse; } table.kv td { padding: 1pt 8pt 1pt 0; vertical-align: top; } table.kv td.k { color: #666; }
+  .pre { white-space: pre-wrap; }
 
-  {% if q.travel|length %}
-  <div class="keep"><div class="sec"><span class="dot coral"></span>Déplacements équipe / décor</div>
-  <table class="grid">
-    <thead><tr><th style="width:30%">Intitulé</th><th>Détail</th><th class="r" style="width:20%">Montant HT</th></tr></thead>
-    <tbody>{% for l in q.travel %}<tr><td>{{ l.label }}</td><td>{{ l.detail }}</td><td class="r">{{ l.amount|money }}</td></tr>{% endfor %}</tbody>
-    <tfoot><tr><td colspan="2">Total déplacements</td><td class="r">{{ t.travel|money }}</td></tr></tfoot>
-  </table></div>
-  {% endif %}
+  h2 { font-size: 7.8pt; text-transform: uppercase; letter-spacing: 1pt; margin: 10pt 0 2pt; font-weight: bold; }
+  table.lines { width: 100%; border-collapse: collapse; }
+  table.lines th { font-size: 7pt; text-transform: uppercase; letter-spacing: .4pt; color: #666; font-weight: normal; text-align: left; padding: 3pt 5pt; border-bottom: .8pt solid #1a1a1a; }
+  table.lines td { padding: 2.6pt 5pt; border-bottom: .4pt solid #ddd; }
+  table.lines .r { text-align: right; } table.lines .c { text-align: center; }
+  table.lines tr.sub td { border-bottom: none; border-top: .8pt solid #1a1a1a; font-weight: bold; }
+  table.lines tr.sub + tr.sub td { border-top: none; }
 
-  <div class="keep">
-  <div class="total">
-    <table style="width:100%">
-      <tr><td>Total HT</td><td style="text-align:right">{{ t.totalHt|money }}</td></tr>
-      <tr><td>TVA {{ q.vatRate|num }} %</td><td style="text-align:right">{{ t.vat|money }}</td></tr>
-      <tr><td class="big">Total TTC</td><td class="big" style="text-align:right">{{ t.totalTtc|money }}</td></tr>
+  table.final { width: 100%; margin-top: 12pt; border-collapse: collapse; page-break-inside: avoid; }
+  table.final > tbody > tr > td, table.final > tr > td { vertical-align: top; padding: 0; width: 50%; }
+  td.accord { padding-right: 18pt !important; }
+  table.totals { width: 100%; border-collapse: collapse; }
+  table.totals td { padding: 2pt 5pt; } table.totals td.r { text-align: right; }
+  table.totals tr.ttc td { border-top: .8pt solid #1a1a1a; border-bottom: 2.2pt double #1a1a1a; font-weight: bold; font-size: 10.5pt; padding: 5pt; }
+  .line { border-bottom: .5pt solid #999; height: 15pt; padding-top: 3pt; }
+  .stamp { border: .5pt solid #999; height: 46pt; margin-top: 6pt; }
+  .notes { margin-top: 10pt; font-size: 7.8pt; color: #444; }
+  .keep { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+<div id="foot">{{ ev.companyName }} — Devis n° {{ q.number }}{% if q.showTitle %} — {{ q.showTitle }}{% endif %}</div>
+
+<table class="head"><tr>
+  {% if logo %}<td style="width:{{ logo.w * 0.75 + 10 }}pt"><img src="{{ logo.src }}" style="width:{{ logo.w * 0.75 }}pt;height:{{ logo.h * 0.75 }}pt" alt="{{ ev.companyName }}"></td>{% endif %}
+  <td>
+    <div class="company">{{ ev.companyName }}</div>
+    {% if companyNotes %}<div class="company-notes">{{ companyNotes }}</div>{% endif %}
+  </td>
+  <td class="doc">
+    <h1>DEVIS</h1>
+    <div class="no">N° {{ q.number }}</div>
+    <div class="dates">Fourni le {{ q.issuedOn|date('d/m/Y') }}{% if q.validUntil %}<br>Valable jusqu'au {{ q.validUntil|date('d/m/Y') }}{% endif %}</div>
+  </td>
+</tr></table>
+
+<table class="parties"><tr>
+  <td>
+    <div class="label">Spectacle</div>
+    <div class="box">
+      <div class="show">{{ q.showTitle }}</div>
+      <table class="kv">
+        {% if q.venue or q.city %}<tr><td class="k">Lieu</td><td>{{ [q.venue, q.city]|filter(x => x)|join(', ') }}</td></tr>{% endif %}
+        <tr><td class="k">Période</td><td>{{ q.periodLabel ?: 'à déterminer' }}</td></tr>
+        <tr><td class="k">Représentations</td><td>{{ t.performancesCount }}</td></tr>
+      </table>
+    </div>
+  </td>
+  <td class="to">
+    <div class="label">Organisateur</div>
+    <div class="box pre">{{ q.organizer ?: ' ' }}</div>
+  </td>
+</tr></table>
+
+<div class="keep">
+<h2>Représentations</h2>
+<table class="lines">
+  <thead><tr><th>Intitulé</th><th class="c" style="width:12%">Nombre</th><th style="width:16%">Tarif</th><th class="r" style="width:18%">Montant HT</th></tr></thead>
+  <tbody>
+    {% for l in q.performances %}<tr><td>{{ l.label }}</td><td class="c">{{ l.count }}</td><td>{{ l.tariff }}</td><td class="r">{{ l.amount|money }}</td></tr>{% endfor %}
+    <tr class="sub"><td colspan="3">Total cession</td><td class="r">{{ t.cession|money }}</td></tr>
+  </tbody>
+</table>
+</div>
+
+{% if q.days|length %}
+<div class="keep">
+<h2>Défraiements (1)</h2>
+<table class="lines">
+  <thead><tr><th>Jour</th><th style="width:13%">Date</th><th class="c" style="width:11%">Personnes</th>
+    <th class="c" style="width:12%">Repas midi<br>{{ q.mealRate|money }}</th><th class="c" style="width:12%">Repas soir<br>{{ q.mealRate|money }}</th>
+    <th class="c" style="width:14%">Hôtel+pdéj.<br>{{ q.nightRate > 0 ? q.nightRate|money : 'PEC' }}</th></tr></thead>
+  <tbody>
+    {% for d in q.days %}<tr><td>{{ d.label }}</td><td>{{ d.day ? d.day|fdayshort : '' }}</td><td class="c">{{ d.people }}</td>
+      <td class="c">{{ d.lunches }}</td><td class="c">{{ d.dinners }}</td><td class="c">{{ d.nights }}</td></tr>{% endfor %}
+    <tr class="sub"><td colspan="3">Totaux ({{ t.meals }} repas)</td><td class="c">{{ t.lunches }}</td><td class="c">{{ t.dinners }}</td><td class="c">{{ t.nights }}</td></tr>
+    <tr class="sub"><td colspan="5">Total défraiements</td><td class="r">{{ t.allowances|money }}</td></tr>
+  </tbody>
+</table>
+</div>
+{% endif %}
+
+{% if q.travel|length %}
+<div class="keep">
+<h2>Déplacements équipe / décor</h2>
+<table class="lines">
+  <thead><tr><th style="width:32%">Intitulé</th><th>Détail</th><th class="r" style="width:18%">Montant HT</th></tr></thead>
+  <tbody>
+    {% for l in q.travel %}<tr><td>{{ l.label }}</td><td>{{ l.detail }}</td><td class="r">{{ l.amount|money }}</td></tr>{% endfor %}
+    <tr class="sub"><td colspan="2">Total déplacements</td><td class="r">{{ t.travel|money }}</td></tr>
+  </tbody>
+</table>
+</div>
+{% endif %}
+
+<table class="final"><tr>
+  <td class="accord">
+    <div class="label">Bon pour accord (signature et cachet)</div>
+    <div class="line">Date :</div><div class="line">Nom et qualité :</div>
+    <div class="stamp"></div>
+  </td>
+  <td>
+    <table class="totals">
+      <tr><td>Total HT</td><td class="r">{{ t.totalHt|money }}</td></tr>
+      <tr><td>TVA {{ q.vatRate|num }} %</td><td class="r">{{ t.vat|money }}</td></tr>
+      <tr class="ttc"><td>Total TTC</td><td class="r">{{ t.totalTtc|money }}</td></tr>
     </table>
-  </div>
-  {% if q.days|length %}<p class="muted" style="margin:6pt 0 0;font-size:7.5pt">(1) Indemnités repas sur la base du tarif SYNDEAC, susceptible d'augmentation.</p>{% endif %}
-  {% if q.notes %}<p class="pre" style="margin:6pt 0 0">{{ q.notes }}</p>{% endif %}
-  <table class="sign"><tr><td>Bon pour accord<br>Date :</td><td>Signature et cachet de l'organisateur</td></tr></table>
-  </div>
-  <style>
-    table.meta { width: 100%; border-collapse: collapse; margin-bottom: 4pt; }
-    table.meta td { padding: 2.5pt 0; vertical-align: top; } table.meta td.k { width: 22%; color: {{ theme.muted }}; }
-    table.grid tfoot tr + tr td { border-top: .6pt solid {{ theme.ink }}; }
-    table.sign { width: 100%; margin-top: 14pt; border-collapse: separate; border-spacing: 10pt 0; }
-    table.sign td { width: 50%; height: 62pt; vertical-align: top; padding: 7pt; border: .8pt dashed {{ theme.line2 }}; border-radius: 8pt; color: {{ theme.muted }}; }
-  </style>
-{% endblock %}
+  </td>
+</tr></table>
+<div class="notes">
+  {% if q.days|length %}<div>(1) Indemnités repas sur la base du tarif SYNDEAC, susceptible d'augmentation.</div>{% endif %}
+  {% if q.notes %}<div class="pre" style="margin-top:3pt">{{ q.notes }}</div>{% endif %}
+</div>
+</body>
+</html>
