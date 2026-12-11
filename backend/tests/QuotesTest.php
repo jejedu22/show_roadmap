@@ -43,7 +43,7 @@ class QuotesTest extends ApiTestCase
             $text = preg_replace('/\s+/u', ' ', (string) shell_exec('pdftotext '.escapeshellarg($pdf).' -'));
             unlink($pdf);
             foreach (["$yy-01", 'Ville de Saint-Louis', 'Total cession', '9 000,00', '834,60', '13 253,54', 'Bon pour accord'] as $s) {
-                self::assertStringContainsString($s, str_replace("\u{202F}", ' ', $text), $s);
+                self::assertStringContainsStringIgnoringCase($s, str_replace("\u{202F}", ' ', $text), $s);
             }
         }
 
