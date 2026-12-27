@@ -7,11 +7,23 @@ use App\Service\Import\Sheet;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
-/** Listes paramétrées : fonctions des personnes et intitulés de planning (choix proposés, contrôle des saisies, rapprochement à l'import). */
+/** Listes paramétrées : fonctions des personnes, intitulés de planning, modes de transport et types de dépense (choix proposés, contrôle des saisies, rapprochement à l'import). */
 class Lists
 {
     /** @var array<string, list<string>>|null */
     private ?array $cache = null;
+
+    /** @var list<string>|null modes de transport avec une classe */
+    private ?array $classModes = null;
+
+    /** @var array<string, string>|null sites de réservation : nom → adresse */
+    private ?array $linkUrls = null;
+
+    /** Listes qui peuvent avoir une entrée par défaut (pré-remplie dans une nouvelle saisie) */
+    public const WITH_DEFAULT = ['mode', 'link', 'expense'];
+
+    /** @var array<string, string>|null entrée par défaut de chaque liste */
+    private ?array $defaults = null;
 
     public function __construct(private EntityManagerInterface $em)
     {
@@ -22,12 +34,51 @@ class Lists
     {
         if (null === $this->cache) {
             $this->cache = array_fill_keys(array_keys(ListItem::KINDS), []);
+            [$this->classModes, $this->linkUrls, $this->defaults] = [[], [], []];
             foreach ($this->em->getRepository(ListItem::class)->findBy([], ['position' => 'ASC', 'label' => 'ASC']) as $item) {
                 $this->cache[$item->kind][] = $item->label;
+                if ('mode' === $item->kind && $item->withClass) {
+                    $this->classModes[] = $item->label;
+                }
+                if ('link' === $item->kind) {
+                    $this->linkUrls[$item->label] = $item->url;
+                }
+                if ($item->isDefault && in_array($item->kind, self::WITH_DEFAULT, true)) {
+                    $this->defaults[$item->kind] = $item->label;
+                }
             }
         }
 
         return $this->cache;
+    }
+
+    /** @return list<string> modes de transport pour lesquels le trajet précise une classe (1re / 2nde) */
+    public function classModes(): array
+    {
+        $this->all();
+
+        return $this->classModes;
+    }
+
+    /** @return array<string, string> entrée par défaut de chaque liste (liste → libellé) */
+    public function defaults(): array
+    {
+        $this->all();
+
+        return $this->defaults;
+    }
+
+    /** @return array<string, string> sites de réservation : nom → adresse */
+    public function linkUrls(): array
+    {
+        $this->all();
+
+        return $this->linkUrls;
+    }
+
+    public function hasClass(string $mode): bool
+    {
+        return '' !== $mode && in_array(Sheet::norm($mode), array_map([Sheet::class, 'norm'], $this->classModes()), true);
     }
 
     /** @return list<string> */
@@ -36,15 +87,34 @@ class Lists
         return $this->all()[$kind] ?? [];
     }
 
-    /** Remplace une liste (ordre compris). Les données déjà saisies ne changent pas : une valeur retirée devient « hors liste ». */
+    /**
+     * Remplace une liste (ordre compris). Les données déjà saisies ne changent pas : une valeur retirée devient « hors liste ».
+     * Une entrée est un libellé, ou {label, withClass} pour les modes de transport (sinon la case « Classe » est conservée).
+     */
     public function replace(string $kind, array $labels): array
     {
-        $clean = [];
-        foreach ($labels as $label) {
-            $label = trim(preg_replace('/\s+/u', ' ', (string) $label));
-            if ('' !== $label && mb_strlen($label) <= 120) {
-                $clean[Sheet::norm($label)] ??= $label; // pas de doublon à la casse ou aux accents près
+        $clean = $flags = $urls = $defaults = [];
+        foreach ($labels as $entry) {
+            $label = trim(preg_replace('/\s+/u', ' ', (string) (is_array($entry) ? ($entry['label'] ?? '') : $entry)));
+            if ('' !== $label && mb_strlen($label) <= 120 && !isset($clean[Sheet::norm($label)])) {
+                $clean[Sheet::norm($label)] = $label; // pas de doublon à la casse ou aux accents près
+                if (is_array($entry) && array_key_exists('isDefault', $entry)) {
+                    $defaults[Sheet::norm($label)] = in_array($kind, self::WITH_DEFAULT, true) && (bool) $entry['isDefault'];
+                }
+                if (is_array($entry) && array_key_exists('withClass', $entry)) {
+                    $flags[Sheet::norm($label)] = 'mode' === $kind && (bool) $entry['withClass'];
+                }
+                if ('link' === $kind && is_array($entry) && array_key_exists('url', $entry)) {
+                    $url = trim((string) $entry['url']);
+                    if (!preg_match('~^https?://[^\s<>"]+$~i', $url) || false === filter_var($url, FILTER_VALIDATE_URL) || mb_strlen($url) > 500) {
+                        throw new BadRequestHttpException(sprintf('Adresse invalide pour « %s » (elle doit commencer par https://).', $label));
+                    }
+                    $urls[Sheet::norm($label)] = $url;
+                }
             }
+        }
+        if (count(array_filter($defaults)) > 1) {
+            throw new BadRequestHttpException('Une seule entrée par défaut par liste.');
         }
         if (count($clean) > 500) {
             throw new BadRequestHttpException('500 entrées au plus par liste.');
@@ -57,15 +127,21 @@ class Lists
         foreach ($clean as $key => $label) {
             $item = $existing[$key] ?? null;
             unset($existing[$key]);
-            if ($item) {
-                [$item->label, $item->position] = [$label, ++$position];
-            } else {
-                $this->em->persist(new ListItem($kind, $label, ++$position));
+            if (!$item) {
+                $this->em->persist($item = new ListItem($kind, $label));
+            }
+            [$item->label, $item->position] = [$label, ++$position];
+            $item->withClass = $flags[$key] ?? $item->withClass;
+            $item->url = $urls[$key] ?? $item->url;
+            // Une nouvelle entrée par défaut remplace l'ancienne
+            $item->isDefault = $defaults[$key] ?? (array_filter($defaults) ? false : $item->isDefault);
+            if ('link' === $kind && '' === $item->url) {
+                throw new BadRequestHttpException(sprintf('Adresse manquante pour « %s ».', $label));
             }
         }
         array_map(fn ($item) => $this->em->remove($item), $existing);
         $this->em->flush();
-        $this->cache = null;
+        [$this->cache, $this->classModes, $this->linkUrls, $this->defaults] = [null, null, null, null];
 
         return $this->entries($kind);
     }

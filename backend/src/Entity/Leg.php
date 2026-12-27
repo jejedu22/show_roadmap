@@ -38,8 +38,16 @@ class Leg
     #[ORM\Column(length: 60)]
     public string $mode = 'Train';
 
+    /** Classe du billet : « 1 » (1re), « 2 » (2nde) ou vide ; seulement pour un mode avec classe (Administration → Listes) */
+    #[ORM\Column(length: 1, options: ['default' => ''])]
+    public string $travelClass = '';
+
     #[ORM\Column(length: 60)]
     public string $reference = '';
+
+    /** Numéro du train (ou du vol) : seulement dans le PDF « Arrivées et départs », jamais dans la feuille de route */
+    #[ORM\Column(length: 32, options: ['default' => ''])]
+    public string $trainNumber = '';
 
     #[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2)]
     public string $price = '0.00';

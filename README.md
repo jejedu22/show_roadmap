@@ -15,16 +15,31 @@ Application web de gestion de tournée pour compagnies de spectacle. Elle rempla
 
 - **Tableau de bord** : prochaine date, trajets sans billet, conflits de planning, dates par mois avec leur avancement,
   liste « À faire » calculée automatiquement. **Calendrier** mensuel des présences.
-- **Fiche d'une date en 6 étapes** (Infos, Équipe, Séjour, Voyages, Devis, Feuille de route), chacune avec son avancement.
+- **Fiche d'une date** par étapes (Infos, Équipe, Voyages, Séjour, Devis, Invitations, Feuille de route), chacune avec son avancement.
+- **Séjour pré-rempli d'après les voyages** : nuitées, repas et petits-déjeuners de chaque personne sont recalculés quand ses
+  trajets changent — à l'aller, arrivée après 12h00 : dîner seulement (sinon déjeuner et dîner) ; au retour, départ après
+  12h00 : déjeuner compté (sinon aucun repas) ; nuitées de la nuit d'arrivée à la veille du départ. Sans trajet, les dates
+  d'arrivée et de départ de la fiche.
 - **Voyages** : une carte par personne, ajout de l'aller ou du retour pré-rempli (villes, date) avec les trains SNCF (directs ou avec une correspondance) ;
   les gares les mieux reliées sont choisies automatiquement (Paris → Beauvais : Paris Gare du Nord).
 - **Envoyer à l'équipe** : lien secret et révocable vers la feuille de route PDF, à copier ou à envoyer par la messagerie.
 
 - **Compagnie** → **spectacles** (plusieurs possibles, y compris sur les mêmes dates) et **annuaire** de personnes.
+- **Chambres partagées** (onglet Équipe) : une chambre double ou twin se partage avec une autre personne de la date
+  (« Partagée avec ») ; un appartement, avec autant de personnes que nécessaire (cases à cocher). Le partage vaut pour tous
+  les occupants. La rooming-list (PDF, Excel) compte une ligne par chambre, le devis compte les nuitées par chambre ; une
+  double ou une twin sans second occupant est signalée.
+- **Équipe habituelle** d'un spectacle (page Spectacles) : à la création d'une date, ces personnes sont cochées d'office ;
+  on décoche celles qui n'y seront pas, et l'on peut en ajouter d'autres de l'annuaire.
 - **Date de tournée** (un spectacle × un lieu × une période) : équipe, voyages, nuitées/repas/petits-déjeuners, hébergements, devis, feuille de route.
 - Une personne engagée sur deux dates qui se chevauchent est signalée dans le planning et sur la fiche équipe.
 - Documents en **vrais PDF** générés par le serveur (feuille de route, devis, rooming-list, défraiements, suivi des frais,
   coordonnées) et export Excel d'une date.
+- **Météo** sur la feuille de route PDF : prévisions de la ville de la date, jour par jour (temps, minimum / maximum, risque
+  de pluie), par Open-Meteo (gratuit, sans clé ; seul le nom de la ville est envoyé). Disponibles 16 jours à l'avance : plus
+  tôt, la feuille de route indique à partir de quand, et les prévisions s'ajoutent d'elles-mêmes à la prochaine ouverture
+  (lien partagé compris). `WEATHER_ENABLED=0` pour désactiver ; le serveur doit pouvoir joindre `api.open-meteo.com` et
+  `geocoding-api.open-meteo.com`.
 - **Lien de réservation** sur chaque trajet : il devient un bouton « Billet ↗ » cliquable dans la feuille de route PDF,
   pour que chaque intervenant récupère son billet lui-même.
 - Connexion par mot de passe ou Google (comptes créés par un administrateur uniquement).
@@ -199,12 +214,18 @@ Seuls les comptes déjà créés par un administrateur (même e-mail, vérifié 
   - le détail des repas et nuitées jour par jour : la présence est pré-remplie d'après la période de la date.
 - **Accès à l'API :** lecture seule, au plus 10 requêtes par seconde (limite d'Orfeo). Une période chargée peut prendre jusqu'à une minute.
 
-## Listes paramétrées (fonctions, intitulés de planning)
+## Listes paramétrées (fonctions, intitulés de planning, modes de transport, types de dépense)
 
 **Administration → Listes** (droit global « Gérer les listes ») : les fonctions des personnes et les intitulés du planning
 sur place proposés dans les listes déroulantes (annuaire, équipe d'une date, planning). Chaque ligne de planning a en plus une
 **précision** libre (« #1 scolaire », un lieu…), affichée dans la feuille de route.
 
+- **Modes de transport** : la case « Classe » d'un mode (cochée au départ pour Train, TER, TGV INOUI, Intercités, ICE)
+  ajoute au trajet un champ 1re / 2nde classe, visible dans l'onglet Voyages et l'export Excel, pas dans la feuille de route.
+- **Sites de réservation** (nom et adresse) : proposés sous le lien de chaque trajet ; un clic met l'adresse du site, et
+  l'on peut toujours coller le lien précis du billet.
+- **Par défaut** : dans les modes de transport, les sites de réservation et les types de dépense, une entrée peut être
+  marquée « par défaut » ; elle est pré-remplie dans chaque nouvelle saisie (au départ : le mode « Train »).
 - Retirer une entrée ne modifie pas les fiches existantes : la valeur y reste, marquée « hors liste ».
 - Au premier démarrage, les listes sont pré-remplies avec des valeurs courantes et les fonctions déjà saisies.
 - **Import des devis** : les valeurs des fichiers sont rapprochées des listes, sans tenir compte de la casse, des accents ni
@@ -216,7 +237,14 @@ sur place proposés dans les listes déroulantes (annuaire, équipe d'une date, 
 
 - **Droits** : une liste fixe d'actions. Sur les compagnies : consulter, organiser les dates, gérer les voyages,
   voir / gérer les coordonnées, voir / modifier les montants, gérer les spectacles, partager la feuille de route,
-  paramètres. Administration : gérer les utilisateurs, les groupes, créer / supprimer des compagnies.
+  paramètres. Administration : gérer les utilisateurs, les groupes, créer / supprimer des compagnies, gérer les listes,
+  choisir le thème.
+- **Logo** : chaque compagnie peut avoir un logo (Paramètres de la compagnie, PNG, JPEG ou WebP, 2 Mo au plus, réencodé
+  par le serveur ; SVG refusé). Il apparaît dans les PDF (feuille de route partagée comprise) et dans les écrans de la compagnie.
+- **Thèmes** : six thèmes de couleurs (Violet, Océan, Forêt, Prune, Graphite, Sobre). Chaque compagnie choisit le sien
+  (Paramètres de la compagnie, droit « Paramètres ») : ses écrans, ses PDF et ses exports Excel en prennent les couleurs, pour
+  reconnaître d'un coup d'œil sur quelle compagnie on travaille. Le thème par défaut (Administration → Apparence, droit
+  « Choisir le thème ») vaut pour la connexion, l'administration, les e-mails et les compagnies sans thème.
 - **Groupes** : des droits + un périmètre (toutes les compagnies ou certaines) + des membres. Les droits de plusieurs
   groupes s'additionnent. Groupes fournis : « Équipe <compagnie> » (tous les droits sur une compagnie, repris des anciens
   accès), « Régie et logistique », « Consultation », « Administration ».

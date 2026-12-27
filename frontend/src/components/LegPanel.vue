@@ -2,7 +2,9 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { get, post, put, session, toast } from '../api.js'
 import { fdate } from '../format.js'
+import { lists, loadLists } from '../lists.js'
 import Icon from './Icon.vue'
+import ListSelect from './ListSelect.vue'
 
 /**
  * Saisie d'un trajet (nouveau ou existant), pré-remplie selon le sens et la personne.
@@ -11,7 +13,26 @@ import Icon from './Icon.vue'
  */
 const props = defineProps({ ev: Object, part: Object, direction: String, leg: Object, apply: Function })
 const emit = defineEmits(['close'])
-const MODES = ['Train', 'TER', 'TGV INOUI', 'OUIGO', 'Intercités', 'Avion', 'Véhicule perso', 'Bus', 'Taxi']
+// Modes : liste paramétrée (Administration → Listes). Le mode d'un train SNCF (« TGV INOUI », « Transilien H »…) est rapproché
+// d'une entrée : identique (casse, accents), sinon la plus longue entrée contenue dans le nom, sinon « Train » s'il est proposé.
+const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+function listMode(raw) {
+  const v = fold(raw || '')
+  const modes = lists.mode
+  return modes.find((m) => fold(m) === v)
+    ?? [...modes].sort((a, b) => b.length - a.length).find((m) => new RegExp(`(^|[^a-z0-9])${fold(m).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`).test(v))
+    ?? modes.find((m) => fold(m) === 'train') ?? ''
+}
+// Entrées par défaut (Administration → Listes) : mode de transport et site de réservation d'un nouveau trajet
+const defaultMode = () => lists.defaults.mode || ''
+const defaultLink = () => lists.linkUrls[lists.defaults.link] || ''
+// Classe (1re / 2nde) : seulement pour les modes cochés « Classe » dans Administration → Listes ; absente de la feuille de route
+const withClass = computed(() => lists.modeClass.includes(form.mode))
+loadLists().then(() => {
+  if (props.leg) return
+  if (!form.mode) form.mode = defaultMode()
+  if (!form.bookingUrl) form.bookingUrl = defaultLink()
+})
 const form = reactive({})
 const stations = reactive({ from: '', to: '' })
 const ids = new Map()
@@ -27,7 +48,7 @@ function defaults() {
   const out = props.direction === 'outbound'
   const day = out ? ((isTech(props.part) ? props.ev.techArrival : props.ev.artisticArrival) || props.ev.start) : (props.ev.departure || props.ev.lastDate)
   return { participationId: props.part.id, direction: props.direction, day, origin: out ? props.part.departureCity : props.ev.city,
-    destination: out ? props.ev.city : props.part.departureCity, depTime: '', arrTime: '', mode: 'Train', reference: '', price: '', bookedOn: '', note: '', bookingUrl: '' }
+    destination: out ? props.ev.city : props.part.departureCity, depTime: '', arrTime: '', mode: defaultMode(), travelClass: '', trainNumber: '', reference: '', price: '', bookedOn: '', note: '', bookingUrl: defaultLink() }
 }
 let touched = false // gares modifiées à la main : la détection automatique ne les écrase pas
 async function init() {
@@ -52,6 +73,13 @@ function suggest(value) {
     places.value.forEach((p) => ids.set(p.name, p.id))
   }, 250)
 }
+// Inverser départ et destination (villes, et gares SNCF) : par exemple pour saisir le retour à partir de l'aller
+function swap() {
+  ;[form.origin, form.destination] = [form.destination, form.origin]
+  ;[stations.from, stations.to] = [stations.to, stations.from]
+  touched = true
+  if (session.sncf && ids.has(stations.from) && ids.has(stations.to) && form.day) search()
+}
 async function search() {
   trains.value = []; picked.value = null
   if (!ids.has(stations.from) || !ids.has(stations.to) || !form.day) {
@@ -70,11 +98,11 @@ async function search() {
 }
 // Tronçons du trajet choisi (le premier remplit le formulaire, les suivants sont créés à l'enregistrement)
 const segments = computed(() => picked.value === null ? [] : trains.value[picked.value].segments || [])
-const legOf = (g) => ({ origin: g.from, destination: g.to, depTime: g.depTime.replace(' (+1)', ''), arrTime: g.arrTime.replace(' (+1)', ''), mode: g.mode, note: g.number ? `Train ${g.number}` : '' })
+const legOf = (g) => ({ origin: g.from, destination: g.to, depTime: g.depTime.replace(' (+1)', ''), arrTime: g.arrTime.replace(' (+1)', ''), mode: listMode(g.mode), trainNumber: g.number || '' })
 function pick(t, i) {
   picked.value = i
   const [first] = t.segments || []
-  Object.assign(form, first ? legOf(first) : { origin: stations.from, destination: stations.to, depTime: t.depTime, arrTime: t.arrTime, mode: t.mode, note: t.numbers ? `Train ${t.numbers}` : form.note })
+  Object.assign(form, first ? legOf(first) : { origin: stations.from, destination: stations.to, depTime: t.depTime, arrTime: t.arrTime, mode: listMode(t.mode), trainNumber: t.numbers || '' })
 }
 const nextDay = (iso) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10) }
 // SNCF Connect n'a pas de lien de recherche pré-remplie documenté : le trajet est copié pour être collé dans sa recherche,
@@ -108,9 +136,13 @@ async function save() {
       <h2>{{ title }}</h2>
       <button type="button" class="btn btn-sm btn-icon" aria-label="Fermer" @click="emit('close')"><Icon name="close" :size="18" /></button>
     </div>
-    <div class="form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+    <div class="route">
       <label class="field">De<input v-model="form.origin" required></label>
+      <button type="button" class="btn btn-sm btn-icon swap" aria-label="Inverser départ et destination" title="Inverser départ et destination"
+        @click="swap"><Icon name="swap" :size="16" /></button>
       <label class="field">À<input v-model="form.destination" required></label>
+    </div>
+    <div class="form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
       <label class="field">Date<input v-model="form.day" type="date" required></label>
       <label class="field">Sens<select v-model="form.direction"><option value="outbound">Aller</option><option value="return">Retour</option></select></label>
     </div>
@@ -118,9 +150,12 @@ async function save() {
     <template v-if="session.sncf">
       <span class="eyebrow">Trains (horaires SNCF, direct ou une correspondance)</span>
       <datalist :id="`gares-${part.id}`"><option v-for="p in places" :key="p.id" :value="p.name" /></datalist>
-      <div class="form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+      <div class="route">
         <label class="field">Gare de départ<input v-model="stations.from" :list="`gares-${part.id}`" autocomplete="off" @input="suggest(stations.from)"></label>
+        <button type="button" class="btn btn-sm btn-icon swap" aria-label="Inverser les gares" title="Inverser les gares" @click="swap"><Icon name="swap" :size="16" /></button>
         <label class="field">Gare d'arrivée<input v-model="stations.to" :list="`gares-${part.id}`" autocomplete="off" @input="suggest(stations.to)"></label>
+      </div>
+      <div class="form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
         <label class="field">Partir après<input v-model="after" type="time"></label>
         <button type="button" class="btn btn-sun" style="align-self:flex-end" @click="search"><Icon name="search" :size="16" />Chercher</button>
       </div>
@@ -136,13 +171,18 @@ async function save() {
     <div class="form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
       <label class="field">Départ<input v-model="form.depTime" placeholder="14h27"></label>
       <label class="field">Arrivée<input v-model="form.arrTime" placeholder="17h25"></label>
-      <label class="field">Mode<input v-model="form.mode" list="modes-list"></label>
+      <label class="field">Mode<ListSelect v-model="form.mode" kind="mode" /></label>
+      <label class="field">N° de train<input v-model="form.trainNumber" maxlength="32" placeholder="8612" title="Repris dans le PDF Arrivées et départs (« TGV 8612 »), jamais dans la feuille de route"></label>
+      <label v-if="withClass" class="field">Classe<select v-model="form.travelClass"><option value="">—</option><option value="1">1re classe</option><option value="2">2nde classe</option></select></label>
       <label class="field">Prix (€)<input v-model="form.price" inputmode="decimal" placeholder="0,00"></label>
       <label class="field">Référence<input v-model="form.reference" placeholder="ABC123"></label>
       <label class="field">Réservé le<input v-model="form.bookedOn" type="date"></label>
     </div>
-    <datalist id="modes-list"><option v-for="m in MODES" :key="m" :value="m" /></datalist>
-    <label class="field">Lien du billet ou de la réservation<input v-model="form.bookingUrl" type="url" placeholder="https://…"></label>
+    <label class="field">Lien du billet ou de la réservation<input v-model="form.bookingUrl" type="url" placeholder="https://… (collez le lien du billet, ou choisissez un site)"></label>
+    <div v-if="lists.link.length" class="sites" role="group" aria-label="Sites de réservation">
+      <button v-for="s in lists.link" :key="s" type="button" class="site" :class="{ on: form.bookingUrl === lists.linkUrls[s] }"
+        :title="lists.linkUrls[s]" @click="form.bookingUrl = lists.linkUrls[s]">{{ s }}</button>
+    </div>
     <label class="field">Note<input v-model="form.note"></label>
     <div class="actions">
       <button class="btn btn-sun" style="flex:1">Enregistrer</button>
@@ -150,3 +190,11 @@ async function save() {
     </div>
   </form>
 </template>
+
+<style scoped>
+.sites { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -6px; }
+.site { padding: 3px 10px; border-radius: 12px; border: 1px solid var(--ink-3); background: transparent; color: var(--muted-on-dark); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.site:hover, .site.on { border-color: var(--sun); color: #fff; }
+.route { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: end; }
+.route .swap { margin-bottom: 4px; }
+</style>

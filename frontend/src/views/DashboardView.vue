@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { can, get, session, setCompany } from '../api.js'
 import { daysFrom, fdate, monthLabel, relative } from '../format.js'
 import Icon from '../components/Icon.vue'
+import CompanyLogo from '../components/CompanyLogo.vue'
 import EventRow from '../components/EventRow.vue'
 import NewEventDialog from '../components/NewEventDialog.vue'
 
@@ -34,11 +35,6 @@ const byMonth = (list) => {
 const allUpcoming = computed(() => company.value.events.filter((e) => daysFrom(e.end) >= 0))
 const next = computed(() => allUpcoming.value[0])
 const missingLegs = computed(() => allUpcoming.value.flatMap((e) => e.readiness.todo.filter((t) => t.step === 'travel').map((t) => ({ ...t, e }))))
-const conflicts = computed(() => {
-  const people = new Map()
-  for (const e of allUpcoming.value) for (const name of e.conflicts) (people.get(name) || people.set(name, []).get(name)).push(e)
-  return [...people.entries()]
-})
 const todo = computed(() => allUpcoming.value.flatMap((e) => e.readiness.todo.map((t) => ({ ...t, e }))))
 const stepPath = (t) => `/events/${t.e.id}${t.step === 'info' ? '' : '/' + t.step}`
 const greeting = computed(() => (session.user.name || '').split(' ')[0] || 'à vous')
@@ -47,12 +43,15 @@ const greeting = computed(() => (session.user.name || '').split(' ')[0] || 'à v
 <template>
   <template v-if="company">
     <header class="page-head">
-      <div>
+      <div class="dash-title">
+        <CompanyLogo v-if="company.logo" :company="company" :size="56" />
+        <div>
         <h1>Bonjour {{ greeting }}</h1>
         <p>{{ company.name }} · {{ allUpcoming.length }} date{{ allUpcoming.length > 1 ? 's' : '' }} à venir<template v-if="todo.length"> · {{ todo.length }} point{{ todo.length > 1 ? 's' : '' }} à régler</template></p>
+        </div>
       </div>
       <div class="actions">
-        <RouterLink v-if="can('events.edit', company.permissions) && can('people.edit', company.permissions)" class="btn" :to="`/companies/${company.id}/import`"><Icon name="upload" />Importer des devis</RouterLink>
+        <RouterLink v-if="can('finance.edit', company.permissions)" class="btn" :to="`/companies/${company.id}/quotes`"><Icon name="file" />Devis</RouterLink>
         <button v-if="can('events.edit', company.permissions)" class="btn btn-primary" @click="creating = true"><Icon name="plus" />Nouvelle date</button>
       </div>
     </header>
@@ -69,12 +68,6 @@ const greeting = computed(() => (session.user.name || '').split(' ')[0] || 'à v
         <span class="small">{{ missingLegs.slice(0, 3).map((t) => t.label.replace('Réserver ', '')).join(', ') }}{{ missingLegs.length > 3 ? '…' : '' }}</span>
       </RouterLink>
       <div v-else class="tile calm"><span class="eyebrow">Voyages</span><span class="big">Tous les trajets sont saisis</span></div>
-      <RouterLink v-if="conflicts.length" class="tile outline" :to="`/events/${conflicts[0][1][0].id}/team`">
-        <span class="eyebrow">Conflit de planning</span>
-        <span class="big">{{ conflicts.map(([n]) => n).join(', ') }} sur 2 dates</span>
-        <span class="small muted">{{ [...new Set(conflicts.flatMap(([, evs]) => evs.map((e) => e.venue)))].join(' et ') }} se chevauchent</span>
-      </RouterLink>
-      <div v-else class="tile calm"><span class="eyebrow">Planning</span><span class="big">Aucun conflit</span><span class="small muted">Personne n'est engagé sur deux dates à la fois</span></div>
     </section>
 
     <div v-if="!company.shows.length" class="card empty">
@@ -82,7 +75,7 @@ const greeting = computed(() => (session.user.name || '').split(' ')[0] || 'à v
       <p>Commencez par créer une date : vous pourrez y ajouter un nouveau spectacle au passage.</p>
       <div class="actions" style="justify-content:center">
         <button v-if="can('events.edit', company.permissions)" class="btn btn-primary" @click="creating = true"><Icon name="plus" />Créer une première date</button>
-        <RouterLink v-if="can('events.edit', company.permissions) && can('people.edit', company.permissions)" class="btn" :to="`/companies/${company.id}/import`"><Icon name="upload" />Importer des devis Excel</RouterLink>
+        <RouterLink v-if="can('finance.edit', company.permissions)" class="btn" :to="`/companies/${company.id}/quotes`"><Icon name="file" />Rédiger un devis</RouterLink>
       </div>
     </div>
 
@@ -128,3 +121,7 @@ const greeting = computed(() => (session.user.name || '').split(' ')[0] || 'à v
     <NewEventDialog :open="creating" :company="company" @close="creating = false" />
   </template>
 </template>
+
+<style scoped>
+.dash-title { display: flex; align-items: center; gap: 16px; min-width: 0; }
+</style>

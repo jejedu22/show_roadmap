@@ -40,10 +40,21 @@ abstract class ApiTestCase extends WebTestCase
         }
         // Listes paramétrées : valeurs de départ, comme après la migration
         require_once dirname(__DIR__).'/migrations/Version20261028090000.php';
-        foreach (['function' => \DoctrineMigrations\Version20261028090000::FUNCTIONS, 'schedule' => \DoctrineMigrations\Version20261028090000::SCHEDULE] as $kind => $labels) {
+        require_once dirname(__DIR__).'/migrations/Version20261103090000.php';
+        require_once dirname(__DIR__).'/migrations/Version20261103100000.php';
+        foreach (['function' => \DoctrineMigrations\Version20261028090000::FUNCTIONS, 'schedule' => \DoctrineMigrations\Version20261028090000::SCHEDULE,
+            'mode' => \DoctrineMigrations\Version20261103090000::MODES, 'expense' => \DoctrineMigrations\Version20261103100000::EXPENSES] as $kind => $labels) {
             foreach ($labels as $i => $label) {
                 $em->persist(new \App\Entity\ListItem($kind, $label, $i + 1));
             }
+        }
+        // Sites de réservation (liste avec adresse)
+        require_once dirname(__DIR__).'/migrations/Version20261112090000.php';
+        $i = 0;
+        foreach (\DoctrineMigrations\Version20261112090000::LINKS as $label => $url) {
+            $item = new \App\Entity\ListItem('link', $label, ++$i);
+            $item->url = $url;
+            $em->persist($item);
         }
         $em->flush();
         $this->createUser('admin@test.io', 'admin-password-123', true);

@@ -4,13 +4,14 @@ import { useRoute } from 'vue-router'
 import { can, get, setCompany, showError } from '../api.js'
 import { fperiod } from '../format.js'
 import Icon from '../components/Icon.vue'
+import CompanyLogo from '../components/CompanyLogo.vue'
 import ShareDialog from '../components/ShareDialog.vue'
 
 const props = defineProps({ id: String })
 const route = useRoute()
 const ev = ref(null)
 const sharing = ref(false)
-const PATHS = { info: '', team: '/team', stay: '/stay', travel: '/travel', quote: '/quote', roadmap: '/roadmap' }
+const PATHS = { info: '', team: '/team', stay: '/stay', travel: '/travel', signed: '/signed', quote: '/quote', invitations: '/invitations', roadmap: '/roadmap' }
 
 watch(() => props.id, async (id) => {
   ev.value = null
@@ -34,7 +35,8 @@ const status = computed(() => ({ confirmed: ['Confirmé', 'ok'], option: ['Optio
 
     <header class="hero">
       <div style="min-width:0">
-        <span class="eyebrow">{{ ev.showTitle }}</span>
+        <CompanyLogo v-if="ev.companyLogo" :company="{ logo: ev.companyLogo, name: ev.companyName }" :size="40" style="margin-bottom:10px" />
+        <span class="eyebrow" :style="ev.companyLogo ? 'display:block' : null">{{ ev.showTitle }}</span>
         <h1>{{ ev.venue }}</h1>
         <div class="hero-chips">
           <span class="dates">{{ fperiod(ev.firstDate, ev.lastDate) }}</span>
@@ -56,12 +58,6 @@ const status = computed(() => ({ confirmed: ['Confirmé', 'ok'], option: ['Optio
         </RouterLink>
       </li>
     </ol>
-
-    <div v-if="ev.overlaps.length" class="alert" role="note">
-      Cette date chevauche
-      <template v-for="(o, i) in ev.overlaps" :key="o.id"><RouterLink :to="`/events/${o.id}`">{{ o.showTitle }} — {{ o.venue }} ({{ fperiod(o.firstDate, o.lastDate) }})</RouterLink>{{ i < ev.overlaps.length - 1 ? ', ' : '' }}</template>.
-      <template v-if="ev.participations.some((p) => p.conflicts.length)"> Engagé(e)s sur les deux : <b>{{ ev.participations.filter((p) => p.conflicts.length).map((p) => p.person.firstName || p.person.lastName).join(', ') }}</b>.</template>
-    </div>
 
     <RouterView />
     <ShareDialog :open="sharing" :ev="ev" :apply="apply" @close="sharing = false" />
