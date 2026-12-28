@@ -3,7 +3,7 @@
 # d'un build à l'autre (« --mount=type=cache »), même quand un fichier lock change.
 
 # 1) Front Vue
-FROM node:22-alpine AS front
+FROM node:26-alpine AS front
 WORKDIR /front
 COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
