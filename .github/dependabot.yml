@@ -13,6 +13,10 @@ updates:
       update-types:
       - minor
       - patch
+  ignore:
+  - dependency-name: symfony/*
+    versions:
+    - '>=8'
 - package-ecosystem: npm
   directory: /frontend
   schedule:
@@ -37,6 +41,23 @@ updates:
       update-types:
       - minor
       - patch
+  ignore:
+  - dependency-name: php
+    update-types:
+    - version-update:semver-major
+    - version-update:semver-minor
+  - dependency-name: python
+    update-types:
+    - version-update:semver-major
+    - version-update:semver-minor
+  - dependency-name: traefik
+    update-types:
+    - version-update:semver-major
+    - version-update:semver-minor
+  - dependency-name: wordpress
+    update-types:
+    - version-update:semver-major
+    - version-update:semver-minor
 - package-ecosystem: docker-compose
   directory: /
   schedule:
@@ -61,3 +82,19 @@ updates:
   - dependency-name: postgres
     update-types:
     - version-update:semver-major
+  - dependency-name: php
+    update-types:
+    - version-update:semver-major
+    - version-update:semver-minor
+  - dependency-name: python
+    update-types:
+    - version-update:semver-major
+    - version-update:semver-minor
+  - dependency-name: traefik
+    update-types:
+    - version-update:semver-major
+    - version-update:semver-minor
+  - dependency-name: wordpress
+    update-types:
+    - version-update:semver-major
+    - version-update:semver-minor
