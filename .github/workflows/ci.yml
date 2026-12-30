@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  phpunit:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_USER: app
+          MARIADB_PASSWORD: app
+          MARIADB_DATABASE: roadmap_test
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-retries=20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'          # la même que l'image de production
+          extensions: intl, zip, gd, pdo_mysql
+          coverage: none
+      - run: composer install --no-interaction --no-progress --prefer-dist --no-scripts
+      - run: composer audit --locked
+        continue-on-error: true    # signale les failles sans bloquer une PR sans rapport
+      - run: php vendor/bin/phpunit
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  docker:
+    name: Image Docker et démarrage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configuration factice
+        run: |
+          cat > .env <<'EOF'
+          APP_HOST=roadmap.example.com
+          APP_SECRET=ci-0123456789abcdef0123456789abcdef
+          DB_PASSWORD=ci-password
+          ADMIN_EMAIL=admin@example.com
+          ADMIN_PASSWORD=ci-Admin-password-123
+          TRAEFIK_NETWORK=traefik
+          TRAEFIK_ENTRYPOINT=websecure
+          TRAEFIK_CERTRESOLVER=letsencrypt
+          # pas de téléchargement des horaires SNCF en CI
+          GTFS_URL=http://localhost:1/absent.zip
+          GTFS_IDF_URL=
+          WEATHER_ENABLED=0
+          EOF
+          docker network create traefik
+      - name: Construire et démarrer
+        run: docker compose up -d --build --wait --wait-timeout 600
+      - name: Vérifier que l'application répond
+        run: |
+          for url in http://app:8080/healthz; do
+            code=$(docker run --rm --network traefik curlimages/curl -s -o /dev/null -w '%{http_code}' \
+              --retry 30 --retry-delay 3 --retry-all-errors "$url") || true
+            echo "$url -> $code"
+            case "$code" in 2??|3??|4??) ;; *) exit 1 ;; esac
+          done
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: docker compose logs --tail 200
